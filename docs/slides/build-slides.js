@@ -219,7 +219,7 @@ function table(s, header, rows, opts) {
       x: 0.5, y: 3, w: W - 1, h: 1, align: "center", fontFace: FONT, fontSize: 20, color: C.muted,
     });
   }
-  s.addText("Stack: cis528-todo  |  Region: us-east-1  |  Defined in template.yaml (AWS SAM)", {
+  s.addText("Stack: cis528-todo  |  Region: us-east-2  |  Defined in template.yaml (AWS SAM)", {
     x: 0.5, y: 6.35, w: W - 1, h: 0.4, align: "center", fontFace: FONT, fontSize: 14, italic: true, color: C.muted,
   });
 }
@@ -231,8 +231,8 @@ function table(s, header, rows, opts) {
     "Four key decisions. Serverless instead of EC2 because a todo app has spiky, tiny traffic and I don't want to " +
       "patch or pay for an idle server. SAM because it is CloudFormation with shortcuts for serverless resources, so " +
       "the whole stack is reproducible. GitHub Actions with OIDC rather than CodePipeline because my code already lives " +
-      "on GitHub, it is free, and OIDC removes the need for stored keys. us-east-1 because it has every service, " +
-      "the lowest prices, and CloudFront's certificates and global services live there."
+      "on GitHub, it is free, and OIDC removes the need for stored keys. us-east-2 because my account's organization policy only " +
+      "allows that region; it has every service I need at the same low prices, and CloudFront is global anyway."
   );
   const cw = 5.95, ch = 2.4, x1 = 0.55, x2 = 0.55 + cw + 0.33, y1 = 1.35, y2 = 1.35 + ch + 0.25;
   card(s, {
@@ -251,9 +251,9 @@ function table(s, header, rows, opts) {
       "so no AWS keys are stored. CodePipeline would add cost and a CodeStar connection.",
   });
   card(s, {
-    x: x2, y: y2, w: cw, h: ch, title: "Region: us-east-1 (N. Virginia)",
-    body: "Every service is available, prices are among the lowest, and it is the home region for CloudFront " +
-      "and global services. Single region keeps the design simple for this project.",
+    x: x2, y: y2, w: cw, h: ch, title: "Region: us-east-2 (Ohio)",
+    body: "The account's organization SCP only allows us-east-2. It offers every service used here at the same " +
+      "low prices; CloudFront and IAM are global. Single region keeps the design simple.",
   });
 }
 
@@ -468,6 +468,10 @@ function table(s, header, rows, opts) {
     "Challenges & Lessons Learned",
     "The biggest challenge was that the AWS Academy Learner Lab does not allow creating IAM users, roles or OIDC " +
       "providers, which made keyless CI/CD impossible, so I moved to a personal Free Tier account with a budget alarm. " +
+      "New Free plan accounts are placed in an AWS Organization whose service control policy restricts which regions " +
+      "can be used: us-east-1 was denied and us-east-2 allowed. Because the errors named CloudFormation, Lambda and " +
+      "DynamoDB, I first misread it as a ban on those services and almost rewrote the app for EC2. Re-reading the SCP " +
+      "error and the region in the resource ARN, then testing the same call per region, showed the real cause. " +
       "The IAM console wording around console access and MFA was confusing at first. Pointing the frontend at the API " +
       "created a potential circular dependency between CloudFront and API CORS that I had to design around. Users kept " +
       "seeing old files until I added a CloudFront invalidation step. Overall lesson: short-lived credentials are " +
@@ -479,6 +483,8 @@ function table(s, header, rows, opts) {
     [
       ["AWS Academy Learner Lab blocked IAM user and OIDC provider creation",
         "Switched to a personal AWS Free Tier account, protected by MFA and a $1 budget alarm"],
+      ["Free plan account's Organization SCP denied us-east-1 (allowed us-east-2) - first misread as a ban on CloudFormation, Lambda and DynamoDB",
+        "Read the SCP error and resource ARN carefully, re-ran the same call per region, and deployed to us-east-2 unchanged"],
       ["IAM console UI confusion over console access and MFA setup",
         "Learned the difference between console passwords, access keys and MFA devices; set up a dedicated admin user"],
       ["Circular CORS dependency: API needs the CloudFront domain, CloudFront needs the API",
@@ -488,7 +494,7 @@ function table(s, header, rows, opts) {
       ["Temporary credentials vs long-lived access keys",
         "OIDC + STS gives ~1 hour credentials per run - nothing to rotate or leak"],
     ],
-    { x: 0.5, y: 1.3, w: W - 1.0, colW: [5.0, 7.333], rowH: 0.9, fontSize: 14 }
+    { x: 0.5, y: 1.3, w: W - 1.0, colW: [5.0, 7.333], rowH: 0.78, fontSize: 13 }
   );
 }
 

@@ -23,6 +23,17 @@ GitHub push (main) ─► GitHub Actions ─OIDC─► IAM deploy role ─► sa
 - **DynamoDB** uses on-demand billing and is encrypted at rest.
 - **CloudWatch Logs** keeps the Lambda logs for 14 days.
 
+### Region
+
+Everything runs in **us-east-2 (Ohio)**. This account is a new AWS Free plan account, and its AWS Organization
+applies a service control policy (SCP) that denies requests in other regions, including us-east-1. A denied call
+fails with `... with an explicit deny in a service control policy`. Check the region in the resource ARN of the
+error before assuming that a service is blocked. CloudFront, IAM and Budgets are global and are unaffected.
+
+New accounts may also be unable to create CloudFront distributions. The error reads "Your account must be
+verified before you can add new CloudFront resources". If you see it, open an AWS Support case (Account and
+billing) that quotes the error, then redeploy once AWS confirms.
+
 ## Repo layout
 
 | Path | Purpose |
@@ -31,7 +42,7 @@ GitHub push (main) ─► GitHub Actions ─OIDC─► IAM deploy role ─► sa
 | `backend/tests/todos.test.js` | Jest unit tests with `aws-sdk-client-mock` |
 | `frontend/` | Vanilla JS UI. `config.js` is rewritten by the pipeline |
 | `template.yaml` | SAM template for the whole app stack (`cis528-todo`) |
-| `samconfig.toml` | SAM defaults (stack name, `us-east-1`, `--resolve-s3`) |
+| `samconfig.toml` | SAM defaults (stack name, `us-east-2`, `--resolve-s3`) |
 | `infra/github-oidc-role.yaml` | One-time bootstrap: GitHub OIDC provider and deploy role |
 | `.github/workflows/deploy.yml` | CI/CD pipeline |
 
@@ -43,6 +54,7 @@ Prerequisites: an AWS account (with MFA on root and an IAM admin user), the AWS 
 
    ```powershell
    aws login            # or: aws configure
+   aws configure set region us-east-2
    aws sts get-caller-identity
    ```
 
@@ -54,7 +66,7 @@ Prerequisites: an AWS account (with MFA on root and an IAM admin user), the AWS 
      --template-file infra/github-oidc-role.yaml `
      --stack-name cis528-github-oidc `
      --capabilities CAPABILITY_NAMED_IAM `
-     --region us-east-1 `
+     --region us-east-2 `
      --parameter-overrides CreateOIDCProvider=true
    ```
 
@@ -64,7 +76,7 @@ Prerequisites: an AWS account (with MFA on root and an IAM admin user), the AWS 
 3. **Get the role ARN:**
 
    ```powershell
-   aws cloudformation describe-stacks --stack-name cis528-github-oidc --region us-east-1 `
+   aws cloudformation describe-stacks --stack-name cis528-github-oidc --region us-east-2 `
      --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text
    ```
 
@@ -73,7 +85,7 @@ Prerequisites: an AWS account (with MFA on root and an IAM admin user), the AWS 
 
    ```powershell
    gh variable set AWS_ROLE_ARN --repo Deongray32/CIS528_Project --body "<RoleArn from step 3>"
-   gh variable set AWS_REGION   --repo Deongray32/CIS528_Project --body "us-east-1"
+   gh variable set AWS_REGION   --repo Deongray32/CIS528_Project --body "us-east-2"
    ```
 
 5. **Push to `main`.** The pipeline deploys everything else.
@@ -122,6 +134,6 @@ sam build
 
 ```powershell
 aws s3 rm s3://<BucketName> --recursive
-sam delete --stack-name cis528-todo --region us-east-1
-aws cloudformation delete-stack --stack-name cis528-github-oidc --region us-east-1
+sam delete --stack-name cis528-todo --region us-east-2
+aws cloudformation delete-stack --stack-name cis528-github-oidc --region us-east-2
 ```
