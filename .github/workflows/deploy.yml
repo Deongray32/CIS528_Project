@@ -79,10 +79,12 @@ jobs:
         id: outputs
         run: |
           get_output() {
-            aws cloudformation describe-stacks \
+            value=$(aws cloudformation describe-stacks \
               --stack-name "$STACK_NAME" \
               --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" \
-              --output text
+              --output text)
+            [ "$value" = "None" ] && value=""
+            echo "$value"
           }
           {
             echo "api_url=$(get_output ApiUrl)"
@@ -91,7 +93,10 @@ jobs:
             echo "distribution_id=$(get_output DistributionId)"
           } >> "$GITHUB_OUTPUT"
 
+      # With EnableCloudFront=false the Lambda serves the frontend bundled by
+      # sam build, so there is no bucket or distribution to update.
       - name: Write frontend config
+        if: steps.outputs.outputs.bucket != ''
         env:
           API_URL: ${{ steps.outputs.outputs.api_url }}
         run: |
@@ -99,9 +104,11 @@ jobs:
           cat frontend/config.js
 
       - name: Upload frontend to S3
+        if: steps.outputs.outputs.bucket != ''
         run: aws s3 sync frontend/ "s3://${{ steps.outputs.outputs.bucket }}" --delete
 
       - name: Invalidate CloudFront cache
+        if: steps.outputs.outputs.distribution_id != ''
         run: >
           aws cloudfront create-invalidation
           --distribution-id "${{ steps.outputs.outputs.distribution_id }}"
@@ -115,3 +122,8 @@ jobs:
           echo "API:     ${{ steps.outputs.outputs.api_url }}"
           echo "### Deployed :rocket:" >> "$GITHUB_STEP_SUMMARY"
           echo "Website: ${{ steps.outputs.outputs.website_url }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        run: |
+          curl -fsS -o /dev/null "${{ steps.outputs.outputs.website_url }}/"
+          curl -fsS "${{ steps.outputs.outputs.api_url }}/todos" > /dev/null

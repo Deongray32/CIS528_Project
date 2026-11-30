@@ -9,6 +9,7 @@ const {
   UpdateCommand,
   DeleteCommand,
 } = require('@aws-sdk/lib-dynamodb');
+const { serveStatic } = require('../static');
 
 const MAX_TITLE_LENGTH = 200;
 
@@ -179,6 +180,8 @@ const routes = {
   'POST /api/todos': createTodo,
   'PUT /api/todos/{id}': updateTodo,
   'DELETE /api/todos/{id}': deleteTodo,
+  'GET /': serveStatic,
+  'GET /{proxy+}': serveStatic,
 };
 
 exports.handler = async (event) => {

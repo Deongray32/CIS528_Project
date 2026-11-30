@@ -3,6 +3,7 @@ node_modules/
 
 # SAM build output
 .aws-sam/
+backend/public/
 samconfig.local.toml
 
 # Test / coverage

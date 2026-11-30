@@ -2,9 +2,16 @@
 
 A small todo app that GitHub Actions tests and deploys to AWS on every push to `main`.
 
-**Live URL:** _TBD after first deploy_ (`https://<distribution>.cloudfront.net`)
+**Live URL:** https://rj7z2de316.execute-api.us-east-2.amazonaws.com
+
+> **Current mode: `EnableCloudFront=false`.** AWS has not yet verified this account for CloudFront (see
+> [Region and account limits](#region-and-account-limits)). For now the Lambda function also serves the frontend, and the site runs
+> directly on the API Gateway HTTPS URL above. The full CloudFront design below is still in the template and can
+> be turned on with one setting: see [Turning CloudFront on](#turning-cloudfront-on).
 
 ## Architecture
+
+Target design (`EnableCloudFront=true`):
 
 ```
 Browser ──HTTPS──► CloudFront ──/*────────► S3 bucket (private, Origin Access Control)
@@ -23,7 +30,23 @@ GitHub push (main) ─► GitHub Actions ─OIDC─► IAM deploy role ─► sa
 - **DynamoDB** uses on-demand billing and is encrypted at rest.
 - **CloudWatch Logs** keeps the Lambda logs for 14 days.
 
-### Region
+Temporary mode (`EnableCloudFront=false`, what is live now):
+
+```
+Browser ──HTTPS──► API Gateway HTTP API ─► Lambda ─┬─ GET /, GET /{file} ─► frontend bundled in the package
+                                                   └─ /api/todos...      ─► DynamoDB
+```
+
+- The CloudFront distribution, the origin access control and the S3 bucket and its policy are not created.
+- `sam build` runs the backend's npm `prepack` hook (`backend/scripts/copy-frontend.js`), which copies `frontend/`
+  into `backend/public/`, so the function package always contains the current UI.
+- `GET /` and `GET /{proxy+}` serve only top-level files in `public/` with known extensions (HTML, JS, CSS and
+  images), looked up by exact name, so paths like `../` cannot escape the folder. The site and API still share
+  one origin, so no CORS is needed.
+- `WebsiteUrl` and `ApiUrl` point at the API Gateway URL. The `BucketName` and `DistributionId` outputs do not
+  exist, and the workflow skips the config rewrite, S3 sync and invalidation steps.
+
+### Region and account limits
 
 Everything runs in **us-east-2 (Ohio)**. This account is a new AWS Free plan account, and its AWS Organization
 applies a service control policy (SCP) that denies requests in other regions, including us-east-1. A denied call
@@ -32,15 +55,31 @@ error before assuming that a service is blocked. CloudFront, IAM and Budgets are
 
 New accounts may also be unable to create CloudFront distributions. The error reads "Your account must be
 verified before you can add new CloudFront resources". If you see it, open an AWS Support case (Account and
-billing) that quotes the error, then redeploy once AWS confirms.
+billing) that quotes the error. This account is waiting on that verification, which is why it currently runs with
+`EnableCloudFront=false`.
+
+### Turning CloudFront on
+
+After AWS Support confirms the account is verified for CloudFront:
+
+1. In `samconfig.toml`, change `parameter_overrides = "EnableCloudFront=false"` to `"EnableCloudFront=true"`.
+2. Commit and push to `main`, or run `sam build` and then `sam deploy` locally. CloudFormation creates the S3 bucket, the
+   origin access control and the distribution. The pipeline then rewrites `config.js`, syncs the frontend to S3
+   and invalidates the cache.
+3. Wait about 5-15 minutes for the distribution to deploy, then use the new `WebsiteUrl` output (`https://<id>.cloudfront.net`).
+   Update the live URL in this README and in `docs/slides/live-url.txt`.
+
+The API Gateway URL keeps working afterwards, because the static routes stay on the function.
 
 ## Repo layout
 
 | Path | Purpose |
 | --- | --- |
 | `backend/src/handlers/todos.js` | Lambda handler (routing, validation, DynamoDB access) |
-| `backend/tests/todos.test.js` | Jest unit tests with `aws-sdk-client-mock` |
-| `frontend/` | Vanilla JS UI. `config.js` is rewritten by the pipeline |
+| `backend/src/static.js` | Serves the bundled frontend when CloudFront is disabled |
+| `backend/scripts/copy-frontend.js` | npm `prepack` hook that copies `frontend/` into the function package |
+| `backend/tests/` | Jest unit tests (`aws-sdk-client-mock` for DynamoDB, plus static serving) |
+| `frontend/` | Vanilla JS UI. With CloudFront on, the pipeline rewrites `config.js` |
 | `template.yaml` | SAM template for the whole app stack (`cis528-todo`) |
 | `samconfig.toml` | SAM defaults (stack name, `us-east-2`, `--resolve-s3`) |
 | `infra/github-oidc-role.yaml` | One-time bootstrap: GitHub OIDC provider and deploy role |
@@ -100,10 +139,11 @@ Prerequisites: an AWS account (with MFA on root and an IAM admin user), the AWS 
       credentials on the deploy role. No AWS keys are stored in GitHub.
    2. `sam build` and `sam deploy`. The SAM-managed artifact bucket is created automatically with `resolve_s3`.
    3. Reads the stack outputs (`ApiUrl`, `WebsiteUrl`, `BucketName`, `DistributionId`).
-   4. Writes `frontend/config.js` with the API URL.
-   5. `aws s3 sync frontend/ s3://<bucket> --delete`.
-   6. Creates a CloudFront invalidation for `/*`.
+   4. Writes `frontend/config.js` with the API URL. Skipped when CloudFront is off.
+   5. `aws s3 sync frontend/ s3://<bucket> --delete`. Skipped when CloudFront is off.
+   6. Creates a CloudFront invalidation for `/*`. Skipped when CloudFront is off.
    7. Prints the website URL in the log and the job summary.
+   8. Smoke test: `curl` the website root and `GET /api/todos`.
 
 ## Local development
 
@@ -129,11 +169,13 @@ sam build
 - The Lambda function can access only its own DynamoDB table.
 - The S3 bucket is private, with Block Public Access on. Only CloudFront can read it, through Origin Access Control, and the bucket policy denies non-TLS requests.
 - CloudFront redirects HTTP to HTTPS. API Gateway throttling caps runaway cost.
+- With CloudFront off, the site is served over API Gateway's HTTPS endpoint, which accepts TLS only. No bucket exists.
+  The function serves a fixed list of bundled files only.
 
 ## Cleanup
 
 ```powershell
-aws s3 rm s3://<BucketName> --recursive
+aws s3 rm s3://<BucketName> --recursive   # only if CloudFront was enabled
 sam delete --stack-name cis528-todo --region us-east-2
 aws cloudformation delete-stack --stack-name cis528-github-oidc --region us-east-2
 ```

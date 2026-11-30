@@ -3,7 +3,20 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   CIS 528 serverless todo app. CloudFront serves the static frontend from a
   private S3 bucket (Origin Access Control) and proxies /api/* to an HTTP API
-  backed by a Lambda function and a DynamoDB table.
+  backed by a Lambda function and a DynamoDB table. With EnableCloudFront=false
+  the Lambda also serves the frontend and the HTTP API URL is the website.
+
+Parameters:
+  EnableCloudFront:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >
+      Create the CloudFront distribution and private S3 frontend bucket. Requires
+      an account that AWS has verified for CloudFront.
+
+Conditions:
+  UseCloudFront: !Equals [!Ref EnableCloudFront, 'true']
 
 Globals:
   Function:
@@ -71,6 +84,18 @@ Resources:
             ApiId: !Ref TodoHttpApi
             Path: /api/todos/{id}
             Method: DELETE
+        StaticRoot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TodoHttpApi
+            Path: /
+            Method: GET
+        StaticFiles:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TodoHttpApi
+            Path: /{proxy+}
+            Method: GET
 
   TodoFunctionLogGroup:
     Type: AWS::Logs::LogGroup
@@ -80,6 +105,7 @@ Resources:
 
   FrontendBucket:
     Type: AWS::S3::Bucket
+    Condition: UseCloudFront
     Properties:
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
@@ -96,6 +122,7 @@ Resources:
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Condition: UseCloudFront
     Properties:
       Bucket: !Ref FrontendBucket
       PolicyDocument:
@@ -123,6 +150,7 @@ Resources:
 
   FrontendOAC:
     Type: AWS::CloudFront::OriginAccessControl
+    Condition: UseCloudFront
     Properties:
       OriginAccessControlConfig:
         Name: !Sub ${AWS::StackName}-frontend-oac
@@ -132,6 +160,7 @@ Resources:
 
   Distribution:
     Type: AWS::CloudFront::Distribution
+    Condition: UseCloudFront
     Properties:
       DistributionConfig:
         Enabled: true
@@ -173,18 +202,26 @@ Resources:
 
 Outputs:
   WebsiteUrl:
-    Description: Public URL of the app (CloudFront)
-    Value: !Sub https://${Distribution.DomainName}
+    Description: Public URL of the app (CloudFront, or the HTTP API when CloudFront is disabled)
+    Value: !If
+      - UseCloudFront
+      - !Sub https://${Distribution.DomainName}
+      - !Sub https://${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com
   ApiUrl:
-    Description: Base URL of the API as served through CloudFront (same origin as the website)
-    Value: !Sub https://${Distribution.DomainName}/api
+    Description: Base URL of the API on the same origin as the website
+    Value: !If
+      - UseCloudFront
+      - !Sub https://${Distribution.DomainName}/api
+      - !Sub https://${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api
   DirectApiUrl:
     Description: Base URL of the API directly on API Gateway (for debugging)
     Value: !Sub https://${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api
   BucketName:
+    Condition: UseCloudFront
     Description: S3 bucket holding the frontend files
     Value: !Ref FrontendBucket
   DistributionId:
+    Condition: UseCloudFront
     Description: CloudFront distribution ID (for cache invalidation)
     Value: !Ref Distribution
   TableName:

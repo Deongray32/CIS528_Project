@@ -4,7 +4,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
-  { ignores: ['node_modules/', 'coverage/', '.aws-sam/'] },
+  { ignores: ['node_modules/', 'coverage/', '.aws-sam/', 'public/'] },
   js.configs.recommended,
   {
     files: ['**/*.js'],

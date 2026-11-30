@@ -9,7 +9,8 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "jest"
+    "test": "jest",
+    "prepack": "node scripts/copy-frontend.js"
   },
   "jest": {
     "testEnvironment": "node",

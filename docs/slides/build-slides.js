@@ -432,7 +432,9 @@ function table(s, header, rows, opts) {
     "Live Demo",
     "Open the live URL. Add a todo, mark it done, delete one, and refresh to show it persisted in DynamoDB. Then make " +
       "a small visible change, push to main, and show the GitHub Actions run going through test and deploy. If time " +
-      "is short, show a completed run and the CloudFormation stack in the console instead."
+      "is short, show a completed run and the CloudFormation stack in the console instead. Mention that the demo " +
+      "currently runs on the API Gateway HTTPS URL because CloudFront is waiting on AWS account verification; " +
+      "the CloudFront design is in the template behind the EnableCloudFront switch."
   );
   s.addText("Live application URL", {
     x: 0.6, y: 1.4, w: W - 1.2, h: 0.5, fontFace: FONT, fontSize: 18, bold: true, color: C.muted,
@@ -445,6 +447,9 @@ function table(s, header, rows, opts) {
     bold: true, color: C.navy, valign: "middle", align: "center",
     ...(liveUrl ? { hyperlink: { url: liveUrl } } : {}),
   });
+  s.addText("Served over API Gateway HTTPS while CloudFront awaits AWS account verification (EnableCloudFront=false)", {
+    x: 0.6, y: 3.1, w: W - 1.2, h: 0.35, fontFace: FONT, fontSize: 13, italic: true, color: C.muted, align: "center",
+  });
   s.addText(
     bullets(
       [
@@ -455,7 +460,7 @@ function table(s, header, rows, opts) {
       ],
       { size: 18, space: 10 }
     ),
-    { x: 0.6, y: 3.35, w: W - 1.2, h: 2.6, fontFace: FONT, valign: "top" }
+    { x: 0.6, y: 3.55, w: W - 1.2, h: 2.5, fontFace: FONT, valign: "top" }
   );
   s.addText([{ text: `Source: ${REPO_URL}`, options: { hyperlink: { url: REPO_URL } } }], {
     x: 0.6, y: 6.2, w: W - 1.2, h: 0.4, fontFace: FONT, fontSize: 14, color: C.muted,
@@ -472,6 +477,9 @@ function table(s, header, rows, opts) {
       "can be used: us-east-1 was denied and us-east-2 allowed. Because the errors named CloudFormation, Lambda and " +
       "DynamoDB, I first misread it as a ban on those services and almost rewrote the app for EC2. Re-reading the SCP " +
       "error and the region in the resource ARN, then testing the same call per region, showed the real cause. " +
+      "Then CloudFront refused to create the distribution until AWS Support verifies the new account, so I added an " +
+      "EnableCloudFront parameter: while it is false, the Lambda function also serves the frontend through the API " +
+      "Gateway HTTPS URL, and switching it to true restores the CloudFront design with no other changes. " +
       "The IAM console wording around console access and MFA was confusing at first. Pointing the frontend at the API " +
       "created a potential circular dependency between CloudFront and API CORS that I had to design around. Users kept " +
       "seeing old files until I added a CloudFront invalidation step. Overall lesson: short-lived credentials are " +
@@ -485,6 +493,8 @@ function table(s, header, rows, opts) {
         "Switched to a personal AWS Free Tier account, protected by MFA and a $1 budget alarm"],
       ["Free plan account's Organization SCP denied us-east-1 (allowed us-east-2) - first misread as a ban on CloudFormation, Lambda and DynamoDB",
         "Read the SCP error and resource ARN carefully, re-ran the same call per region, and deployed to us-east-2 unchanged"],
+      ["CloudFront refused new distributions until AWS Support verifies the account",
+        "Opened a Support case; added an EnableCloudFront switch so Lambda serves the UI over API Gateway HTTPS meanwhile"],
       ["IAM console UI confusion over console access and MFA setup",
         "Learned the difference between console passwords, access keys and MFA devices; set up a dedicated admin user"],
       ["Circular CORS dependency: API needs the CloudFront domain, CloudFront needs the API",
@@ -494,7 +504,7 @@ function table(s, header, rows, opts) {
       ["Temporary credentials vs long-lived access keys",
         "OIDC + STS gives ~1 hour credentials per run - nothing to rotate or leak"],
     ],
-    { x: 0.5, y: 1.3, w: W - 1.0, colW: [5.0, 7.333], rowH: 0.78, fontSize: 13 }
+    { x: 0.5, y: 1.3, w: W - 1.0, colW: [5.0, 7.333], rowH: 0.66, fontSize: 12 }
   );
 }
 

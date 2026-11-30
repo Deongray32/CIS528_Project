@@ -30,7 +30,7 @@ flowchart LR
       CFN["CloudFormation stack<br/>cis528-todo (SAM)"]
       Budget["AWS Budgets $1 alarm<br/>+ Cost Explorer"]
     end
-    CF["CloudFront<br/>(HTTPS, single entry point)"]
+    CF["CloudFront<br/>(HTTPS, single entry point)<br/>pending account verification"]
     S3["S3 Bucket<br/>(private, frontend)"]
     APIGW["API Gateway<br/>HTTP API<br/>(throttling)"]
     Lambda["Lambda<br/>Node.js 24 (arm64)"]
@@ -39,6 +39,7 @@ flowchart LR
   end
 
   User -->|"HTTPS"| CF
+  User -.->|"HTTPS today: Lambda also<br/>serves the frontend"| APIGW
   CF -->|"/* via Origin Access Control"| S3
   CF -->|"/api/*"| APIGW
   APIGW --> Lambda
