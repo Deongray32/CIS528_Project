@@ -1,0 +1,29 @@
+{
+  "name": "cis528-todo-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lambda backend for the CIS 528 serverless todo app",
+  "main": "src/handlers/todos.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "jest"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "collectCoverageFrom": [
+      "src/**/*.js"
+    ]
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1181.0",
+    "@aws-sdk/lib-dynamodb": "^3.1181.0",
+    "@eslint/js": "^10.0.1",
+    "aws-sdk-client-mock": "^4.1.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "jest": "^30.5.2"
+  }
+}

@@ -1,0 +1,117 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  STACK_NAME: cis528-todo
+  NODE_VERSION: '24'
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --ci
+
+  deploy:
+    name: Deploy to AWS
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # No `environment:` here: it would change the OIDC subject claim and break the
+    # role trust, which only accepts repo:<owner>/<repo>:ref:refs/heads/main.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-${{ github.run_id }}
+
+      - name: SAM build
+        run: sam build
+
+      - name: SAM deploy
+        run: >
+          sam deploy
+          --stack-name "$STACK_NAME"
+          --region "${{ vars.AWS_REGION }}"
+          --no-confirm-changeset
+          --no-fail-on-empty-changeset
+
+      - name: Read stack outputs
+        id: outputs
+        run: |
+          get_output() {
+            aws cloudformation describe-stacks \
+              --stack-name "$STACK_NAME" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" \
+              --output text
+          }
+          {
+            echo "api_url=$(get_output ApiUrl)"
+            echo "website_url=$(get_output WebsiteUrl)"
+            echo "bucket=$(get_output BucketName)"
+            echo "distribution_id=$(get_output DistributionId)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write frontend config
+        env:
+          API_URL: ${{ steps.outputs.outputs.api_url }}
+        run: |
+          printf "window.APP_CONFIG = { apiBaseUrl: '%s' };\n" "$API_URL" > frontend/config.js
+          cat frontend/config.js
+
+      - name: Upload frontend to S3
+        run: aws s3 sync frontend/ "s3://${{ steps.outputs.outputs.bucket }}" --delete
+
+      - name: Invalidate CloudFront cache
+        run: >
+          aws cloudfront create-invalidation
+          --distribution-id "${{ steps.outputs.outputs.distribution_id }}"
+          --paths "/*"
+          --query "Invalidation.Id"
+          --output text
+
+      - name: Print website URL
+        run: |
+          echo "Website: ${{ steps.outputs.outputs.website_url }}"
+          echo "API:     ${{ steps.outputs.outputs.api_url }}"
+          echo "### Deployed :rocket:" >> "$GITHUB_STEP_SUMMARY"
+          echo "Website: ${{ steps.outputs.outputs.website_url }}" >> "$GITHUB_STEP_SUMMARY"

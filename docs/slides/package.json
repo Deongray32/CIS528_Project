@@ -1,0 +1,13 @@
+{
+  "name": "cis528-slides",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Generates the CIS 528 final presentation deck",
+  "main": "build-slides.js",
+  "scripts": {
+    "build": "node build-slides.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "^3.12.0"
+  }
+}

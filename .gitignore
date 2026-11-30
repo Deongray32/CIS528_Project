@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# SAM build output
+.aws-sam/
+samconfig.local.toml
+
+# Test / coverage
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Env / secrets
+.env
+.env.*
+*.pem
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,47 @@
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
+flowchart LR
+  subgraph DEV["Developer / GitHub"]
+    direction TB
+    Dev["Developer<br/>(Deon Gray)"]
+    Repo["GitHub Repo<br/>Deongray32/CIS528_Project<br/>branch: main"]
+    Dev -->|"git push"| Repo
+  end
+
+  subgraph CICD["CI/CD - GitHub Actions"]
+    direction TB
+    Test["Test job<br/>npm ci, lint, Jest unit tests"]
+    Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>3. aws s3 sync frontend<br/>4. CloudFront invalidation"]
+    Test -->|"on success"| Deploy
+  end
+
+  DEV -->|"push triggers workflow"| CICD
+  CICD ==>|"deploys via IAM role<br/>(no stored AWS keys)"| AWS
+
+  User["End User<br/>(Browser)"]
+
+  subgraph AWS["AWS Cloud (us-east-1)"]
+    subgraph MGMT["Deployment, Security and Cost"]
+      direction TB
+      OIDC["IAM OIDC Provider<br/>+ Deploy Role (main only)"]
+      CFN["CloudFormation stack<br/>cis528-todo (SAM)"]
+      Budget["AWS Budgets $1 alarm<br/>+ Cost Explorer"]
+    end
+    CF["CloudFront<br/>(HTTPS)"]
+    S3["S3 Bucket<br/>(private, frontend)"]
+    APIGW["API Gateway<br/>HTTP API<br/>(CORS + throttling)"]
+    Lambda["Lambda<br/>Node.js 20"]
+    DDB["DynamoDB<br/>(on-demand, encrypted)"]
+    CW["CloudWatch Logs"]
+  end
+
+  User -->|"HTTPS"| CF
+  CF -->|"Origin Access Control"| S3
+  CF -->|"/api/*"| APIGW
+  User -.->|"fetch /todos"| APIGW
+  APIGW --> Lambda
+  Lambda -->|"least-privilege CRUD"| DDB
+  Lambda -->|"logs"| CW
