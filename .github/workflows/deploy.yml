@@ -45,7 +45,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # No `environment:` here: it would change the OIDC subject claim and break the
-    # role trust, which only accepts repo:<owner>/<repo>:ref:refs/heads/main.
+    # role trust, which only accepts repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main.
     steps:
       - uses: actions/checkout@v4
 

@@ -14,6 +14,19 @@ Parameters:
     Type: String
     Default: CIS528_Project
     Description: GitHub repository name
+  GitHubOwnerId:
+    Type: String
+    Default: '258336672'
+    AllowedPattern: '[0-9]*'
+    Description: >
+      Numeric ID of the repository owner. GitHub's OIDC subject now embeds
+      immutable IDs (repo:owner@ownerId/repo@repoId:...). Leave blank (together
+      with GitHubRepoId) to match the legacy repo:owner/repo:... subject.
+  GitHubRepoId:
+    Type: String
+    Default: '1478456155'
+    AllowedPattern: '[0-9]*'
+    Description: Numeric ID of the repository (see GitHubOwnerId)
   GitHubBranch:
     Type: String
     Default: main
@@ -39,6 +52,9 @@ Parameters:
 
 Conditions:
   ShouldCreateOIDCProvider: !Equals [!Ref CreateOIDCProvider, 'true']
+  UseLegacySubject: !Or
+    - !Equals [!Ref GitHubOwnerId, '']
+    - !Equals [!Ref GitHubRepoId, '']
 
 Resources:
   GitHubOIDCProvider:
@@ -71,7 +87,10 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}
+                token.actions.githubusercontent.com:sub: !If
+                  - UseLegacySubject
+                  - !Sub repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/${GitHubBranch}
+                  - !Sub repo:${GitHubOrg}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:ref:refs/heads/${GitHubBranch}
       Policies:
         - PolicyName: sam-deploy
           PolicyDocument:

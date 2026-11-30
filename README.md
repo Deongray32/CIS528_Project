@@ -98,7 +98,9 @@ Prerequisites: an AWS account (with MFA on root and an IAM admin user), the AWS 
    ```
 
 2. **Deploy the OIDC bootstrap stack.** It creates the GitHub OIDC provider and the deploy role, which only
-   `repo:Deongray32/CIS528_Project:ref:refs/heads/main` can assume:
+   the `main` branch of this repository can assume. GitHub's OIDC subject embeds the owner and repository IDs
+   (`repo:Deongray32@258336672/CIS528_Project@1478456155:ref:refs/heads/main`), which the `GitHubOwnerId` and
+   `GitHubRepoId` parameters supply; get them from `https://api.github.com/repos/<owner>/<repo>` (`owner.id`, `id`):
 
    ```powershell
    aws cloudformation deploy `

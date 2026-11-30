@@ -360,7 +360,7 @@ function table(s, header, rows, opts) {
   );
   const items = [
     ["Account protection", "MFA on root; daily work as an IAM admin user (cis528-admin) that also has MFA"],
-    ["Keyless CI/CD", "GitHub OIDC - no AWS keys stored; role trusts only repo:Deongray32/CIS528_Project:ref:refs/heads/main"],
+    ["Keyless CI/CD", "GitHub OIDC - no AWS keys stored; role trusts only the main branch of Deongray32/CIS528_Project (pinned by immutable repo ID)"],
     ["Least privilege", "Lambda role scoped to one DynamoDB table; deploy role limited to the services in this stack"],
     ["Private S3 + OAC", "Block Public Access on; only CloudFront can read objects via Origin Access Control"],
     ["Encryption in transit", "HTTPS everywhere: CloudFront redirects HTTP to HTTPS; API Gateway is TLS only"],
