@@ -13,8 +13,8 @@ flowchart LR
 
   subgraph CICD["CI/CD - GitHub Actions"]
     direction TB
-    Test["Test job<br/>npm ci, lint, Jest unit tests"]
-    Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>3. aws s3 sync frontend<br/>4. CloudFront invalidation"]
+    Test["Test job<br/>npm ci, ESLint, Jest unit tests"]
+    Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>3. write config.js + aws s3 sync<br/>4. CloudFront invalidation"]
     Test -->|"on success"| Deploy
   end
 
@@ -30,18 +30,17 @@ flowchart LR
       CFN["CloudFormation stack<br/>cis528-todo (SAM)"]
       Budget["AWS Budgets $1 alarm<br/>+ Cost Explorer"]
     end
-    CF["CloudFront<br/>(HTTPS)"]
+    CF["CloudFront<br/>(HTTPS, single entry point)"]
     S3["S3 Bucket<br/>(private, frontend)"]
-    APIGW["API Gateway<br/>HTTP API<br/>(CORS + throttling)"]
-    Lambda["Lambda<br/>Node.js 20"]
+    APIGW["API Gateway<br/>HTTP API<br/>(throttling)"]
+    Lambda["Lambda<br/>Node.js 24 (arm64)"]
     DDB["DynamoDB<br/>(on-demand, encrypted)"]
     CW["CloudWatch Logs"]
   end
 
   User -->|"HTTPS"| CF
-  CF -->|"Origin Access Control"| S3
+  CF -->|"/* via Origin Access Control"| S3
   CF -->|"/api/*"| APIGW
-  User -.->|"fetch /todos"| APIGW
   APIGW --> Lambda
   Lambda -->|"least-privilege CRUD"| DDB
   Lambda -->|"logs"| CW
