@@ -30,11 +30,11 @@ The homepage shows:
 
 The API is public and read-only. There is no write endpoint.
 
-| Route | Returns |
-| --- | --- |
-| `GET /api/health` | `{ "status": "ok", "time": ... }` |
-| `GET /api/version` | The live deployment: `commitSha`, `shortSha`, `commitMessage`, `commitAuthor`, `deployedAt`, `runId`, `runNumber`, `runUrl`, `repoUrl`, `environment`, `region`, `appVersion` |
-| `GET /api/deployments?limit=N` | Deployment history from DynamoDB, newest first (default and maximum 50) |
+| Route                          | Returns                                                                                                                                                                       |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`              | `{ "status": "ok", "time": ... }`                                                                                                                                             |
+| `GET /api/version`             | The live deployment: `commitSha`, `shortSha`, `commitMessage`, `commitAuthor`, `deployedAt`, `runId`, `runNumber`, `runUrl`, `repoUrl`, `environment`, `region`, `appVersion` |
+| `GET /api/deployments?limit=N` | Deployment history from DynamoDB, newest first (default and maximum 50)                                                                                                       |
 
 `/api/version` reads Lambda environment variables that the pipeline sets at deploy time through SAM parameter
 overrides (`CommitSha`, `CommitMessage`, `CommitAuthor`, `DeployedAt`, `RunId`, `RunNumber`, `RunUrl`). A local
@@ -46,13 +46,13 @@ After a successful deploy and smoke test on a push to `main`, the pipeline write
 with `aws dynamodb put-item`. The deploy role has `dynamodb:PutItem` on that table only, and the Lambda function
 can only read it.
 
-| Attribute | Example |
-| --- | --- |
-| `pk` (partition key) | always `DEPLOY` |
-| `sk` (sort key) | `2026-11-30T23:59:00Z#123456789` (deploy time + run ID) |
-| `commitSha`, `shortSha`, `commitMessage`, `commitAuthor`, `branch` | from git and GitHub |
-| `runId`, `runNumber`, `runUrl` | the GitHub Actions run |
-| `status`, `deployedAt`, `durationSeconds`, `environment`, `region`, `appVersion` | `success`, ... |
+| Attribute                                                                        | Example                                                 |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `pk` (partition key)                                                             | always `DEPLOY`                                         |
+| `sk` (sort key)                                                                  | `2026-11-30T23:59:00Z#123456789` (deploy time + run ID) |
+| `commitSha`, `shortSha`, `commitMessage`, `commitAuthor`, `branch`               | from git and GitHub                                     |
+| `runId`, `runNumber`, `runUrl`                                                   | the GitHub Actions run                                  |
+| `status`, `deployedAt`, `durationSeconds`, `environment`, `region`, `appVersion` | `success`, ...                                          |
 
 Because every record shares one partition key and the sort key starts with an ISO timestamp, a single `Query`
 with `ScanIndexForward=false` returns the newest deployments first. No scan or sort is needed.
@@ -131,19 +131,19 @@ The API Gateway URL keeps working afterwards, because the static routes stay on 
 
 ## Repo layout
 
-| Path | Purpose |
-| --- | --- |
-| `backend/src/handlers/api.js` | Lambda handler: routing, `/api/health`, `/api/version`, `/api/deployments` |
-| `backend/src/static.js` | Serves the bundled frontend when CloudFront is disabled |
-| `backend/scripts/copy-frontend.js` | npm `prepack` hook that copies `frontend/` into the function package |
-| `backend/tests/` | Jest unit tests (`aws-sdk-client-mock` for DynamoDB, plus static serving) |
-| `frontend/` | Vanilla JS Deployment Tracker UI. With CloudFront on, the pipeline rewrites `config.js` |
-| `template.yaml` | SAM template for the app stack. The stack keeps its original name, `cis528-todo`, because the deploy role is scoped to it |
-| `samconfig.toml` | SAM defaults (stack name, `us-east-2`, `--resolve-s3`, `EnableCloudFront`) |
-| `infra/github-oidc-role.yaml` | One-time bootstrap: GitHub OIDC provider and deploy role |
-| `infra/teardown.ps1` | Deletes everything after the course (see [Cleanup](#cleanup)) |
-| `.github/workflows/deploy.yml` | CI/CD pipeline |
-| `docs/` | Architecture diagram and the slide generator |
+| Path                               | Purpose                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `backend/src/handlers/api.js`      | Lambda handler: routing, `/api/health`, `/api/version`, `/api/deployments`                                                |
+| `backend/src/static.js`            | Serves the bundled frontend when CloudFront is disabled                                                                   |
+| `backend/scripts/copy-frontend.js` | npm `prepack` hook that copies `frontend/` into the function package                                                      |
+| `backend/tests/`                   | Jest unit tests (`aws-sdk-client-mock` for DynamoDB, plus static serving)                                                 |
+| `frontend/`                        | Vanilla JS Deployment Tracker UI. With CloudFront on, the pipeline rewrites `config.js`                                   |
+| `template.yaml`                    | SAM template for the app stack. The stack keeps its original name, `cis528-todo`, because the deploy role is scoped to it |
+| `samconfig.toml`                   | SAM defaults (stack name, `us-east-2`, `--resolve-s3`, `EnableCloudFront`)                                                |
+| `infra/github-oidc-role.yaml`      | One-time bootstrap: GitHub OIDC provider and deploy role                                                                  |
+| `infra/teardown.ps1`               | Deletes everything after the course (see [Cleanup](#cleanup))                                                             |
+| `.github/workflows/deploy.yml`     | CI/CD pipeline                                                                                                            |
+| `docs/`                            | Architecture diagram and the slide generator                                                                              |
 
 ## One-time setup
 
