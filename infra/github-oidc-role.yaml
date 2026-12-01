@@ -3,7 +3,8 @@ Description: >
   One-time bootstrap stack for CIS 528. Creates (optionally) the GitHub Actions
   OIDC identity provider and an IAM role that GitHub Actions can assume only
   from the main branch of the configured repository, with permissions scoped
-  to deploying the app's SAM stack.
+  to deploying the app's SAM stack and recording each deployment (PutItem
+  only) in the stack's DynamoDB table.
 
 Parameters:
   GitHubOrg:
@@ -171,6 +172,10 @@ Resources:
                 Effect: Allow
                 Action: dynamodb:ListTables
                 Resource: '*'
+              - Sid: RecordDeployment
+                Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AppStackName}-DeploymentsTable-*
 
               - Sid: CloudFront
                 Effect: Allow

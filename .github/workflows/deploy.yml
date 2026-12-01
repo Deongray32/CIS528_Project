@@ -27,9 +27,9 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -47,33 +47,67 @@ jobs:
     # No `environment:` here: it would change the OIDC subject claim and break the
     # role trust, which only accepts repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main.
     steps:
-      - uses: actions/checkout@v4
+      - name: Record start time
+        run: echo "DEPLOY_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - uses: aws-actions/setup-sam@v2
+      - uses: aws-actions/setup-sam@v3
         with:
           use-installer: true
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: github-${{ github.run_id }}
 
+      # Commit text is read from git (not interpolated into the script) and
+      # stripped of `"` and `\` so it can be passed safely as a SAM parameter.
+      - name: Collect deployment metadata
+        run: |
+          clean() { jq -Rr 'gsub("[\"\\\\]"; "") | .[0:'"$1"']'; }
+          message=$(git log -1 --pretty=%s | clean 100)
+          author=$(git log -1 --pretty=%an | clean 60)
+          enable_cf=$(grep -oP 'EnableCloudFront=\K(true|false)' samconfig.toml | head -n1)
+          {
+            echo "COMMIT_MESSAGE=${message:-(no message)}"
+            echo "COMMIT_AUTHOR=${author:-unknown}"
+            echo "DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "RUN_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "REPO_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+            echo "APP_VERSION=$(jq -r .version backend/package.json)"
+            echo "ENABLE_CLOUDFRONT=${enable_cf:-false}"
+          } >> "$GITHUB_ENV"
+
       - name: SAM build
         run: sam build
 
+      # Command-line overrides replace samconfig.toml's parameter_overrides, so
+      # EnableCloudFront is re-read from samconfig.toml in the step above.
       - name: SAM deploy
-        run: >
-          sam deploy
-          --stack-name "$STACK_NAME"
-          --region "${{ vars.AWS_REGION }}"
-          --no-confirm-changeset
-          --no-fail-on-empty-changeset
+        run: |
+          sam deploy \
+            --stack-name "$STACK_NAME" \
+            --region "$AWS_REGION" \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "EnableCloudFront=$ENABLE_CLOUDFRONT" \
+              "CommitSha=$GITHUB_SHA" \
+              "CommitMessage=\"$COMMIT_MESSAGE\"" \
+              "CommitAuthor=\"$COMMIT_AUTHOR\"" \
+              "DeployedAt=$DEPLOYED_AT" \
+              "RunId=$GITHUB_RUN_ID" \
+              "RunNumber=$GITHUB_RUN_NUMBER" \
+              "RunUrl=$RUN_URL" \
+              "RepoUrl=$REPO_URL" \
+              "EnvironmentName=production"
 
       - name: Read stack outputs
         id: outputs
@@ -91,6 +125,7 @@ jobs:
             echo "website_url=$(get_output WebsiteUrl)"
             echo "bucket=$(get_output BucketName)"
             echo "distribution_id=$(get_output DistributionId)"
+            echo "table_name=$(get_output TableName)"
           } >> "$GITHUB_OUTPUT"
 
       # With EnableCloudFront=false the Lambda serves the frontend bundled by
@@ -116,14 +151,73 @@ jobs:
           --query "Invalidation.Id"
           --output text
 
-      - name: Print website URL
-        run: |
-          echo "Website: ${{ steps.outputs.outputs.website_url }}"
-          echo "API:     ${{ steps.outputs.outputs.api_url }}"
-          echo "### Deployed :rocket:" >> "$GITHUB_STEP_SUMMARY"
-          echo "Website: ${{ steps.outputs.outputs.website_url }}" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Smoke test
+        env:
+          WEBSITE_URL: ${{ steps.outputs.outputs.website_url }}
+          API_URL: ${{ steps.outputs.outputs.api_url }}
         run: |
-          curl -fsS -o /dev/null "${{ steps.outputs.outputs.website_url }}/"
-          curl -fsS "${{ steps.outputs.outputs.api_url }}/todos" > /dev/null
+          curl -fsS -o /dev/null "$WEBSITE_URL/"
+          curl -fsS "$API_URL/health"
+          echo
+          for attempt in 1 2 3 4 5; do
+            live_sha=$(curl -fsS "$API_URL/version" | jq -r .commitSha)
+            [ "$live_sha" = "$GITHUB_SHA" ] && break
+            echo "Attempt $attempt: /api/version reports $live_sha, expected $GITHUB_SHA"
+            sleep 5
+          done
+          if [ "$live_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::/api/version reports $live_sha, expected $GITHUB_SHA"
+            exit 1
+          fi
+          echo "Live version matches $GITHUB_SHA"
+
+      - name: Record deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TABLE_NAME: ${{ steps.outputs.outputs.table_name }}
+        run: |
+          duration=$(( $(date +%s) - DEPLOY_STARTED ))
+          jq -n \
+            --arg sk "${DEPLOYED_AT}#${GITHUB_RUN_ID}" \
+            --arg sha "$GITHUB_SHA" \
+            --arg message "$COMMIT_MESSAGE" \
+            --arg author "$COMMIT_AUTHOR" \
+            --arg branch "$GITHUB_REF_NAME" \
+            --arg runId "$GITHUB_RUN_ID" \
+            --arg runNumber "$GITHUB_RUN_NUMBER" \
+            --arg runUrl "$RUN_URL" \
+            --arg deployedAt "$DEPLOYED_AT" \
+            --arg duration "$duration" \
+            --arg region "$AWS_REGION" \
+            --arg appVersion "$APP_VERSION" \
+            '{
+              pk: {S: "DEPLOY"},
+              sk: {S: $sk},
+              commitSha: {S: $sha},
+              shortSha: {S: $sha[0:7]},
+              commitMessage: {S: $message},
+              commitAuthor: {S: $author},
+              branch: {S: $branch},
+              runId: {S: $runId},
+              runNumber: {N: $runNumber},
+              runUrl: {S: $runUrl},
+              status: {S: "success"},
+              deployedAt: {S: $deployedAt},
+              durationSeconds: {N: $duration},
+              environment: {S: "production"},
+              region: {S: $region},
+              appVersion: {S: $appVersion}
+            }' > deployment-item.json
+          cat deployment-item.json
+          aws dynamodb put-item --table-name "$TABLE_NAME" --item file://deployment-item.json
+
+      - name: Summary
+        env:
+          WEBSITE_URL: ${{ steps.outputs.outputs.website_url }}
+        run: |
+          echo "Website: $WEBSITE_URL"
+          {
+            echo "### Deployed :rocket:"
+            echo "- Commit: \`${GITHUB_SHA:0:7}\` - $COMMIT_MESSAGE"
+            echo "- Website: $WEBSITE_URL"
+          } >> "$GITHUB_STEP_SUMMARY"

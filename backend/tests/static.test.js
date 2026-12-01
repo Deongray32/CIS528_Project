@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { handler } = require('../src/handlers/todos');
+const { handler } = require('../src/handlers/api');
 const { resetCache } = require('../src/static');
 
 let dir;
@@ -14,7 +14,7 @@ function get(rawPath, routeKey = 'GET /{proxy+}') {
 
 beforeAll(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'static-test-'));
-  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>Todo</title>');
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>Deployment Tracker</title>');
   fs.writeFileSync(path.join(dir, 'app.js'), 'console.log(1);');
   fs.writeFileSync(path.join(dir, 'style.css'), 'body{}');
   fs.writeFileSync(path.join(dir, 'icon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -37,7 +37,7 @@ describe('static frontend', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
-    expect(res.body).toContain('<title>Todo</title>');
+    expect(res.body).toContain('<title>Deployment Tracker</title>');
     expect(res.isBase64Encoded).toBe(false);
   });
 

@@ -3,45 +3,39 @@ config:
   flowchart:
     wrappingWidth: 320
 ---
-flowchart LR
-  subgraph DEV["Developer / GitHub"]
-    direction TB
+flowchart TB
+  subgraph PIPE["Developer -> GitHub -> GitHub Actions"]
+    direction LR
     Dev["Developer<br/>(Deon Gray)"]
     Repo["GitHub Repo<br/>Deongray32/CIS528_Project<br/>branch: main"]
+    Test["Test job<br/>npm ci, ESLint,<br/>Jest unit tests"]
+    Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>(commit SHA + run ID baked in)<br/>3. Smoke test: /api/version = pushed SHA<br/>4. Record deployment (PutItem)"]
     Dev -->|"git push"| Repo
-  end
-
-  subgraph CICD["CI/CD - GitHub Actions"]
-    direction TB
-    Test["Test job<br/>npm ci, ESLint, Jest unit tests"]
-    Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>3. write config.js + aws s3 sync<br/>4. CloudFront invalidation"]
+    Repo -->|"triggers workflow"| Test
     Test -->|"on success"| Deploy
   end
 
-  DEV -->|"push triggers workflow"| CICD
-  CICD ==>|"deploys via IAM role<br/>(no stored AWS keys)"| AWS
-
-  User["End User<br/>(Browser)"]
-
-  subgraph AWS["AWS Cloud (us-east-2, Ohio)"]
+  subgraph AWS["AWS Cloud (us-east-2, Ohio) - no VPC: managed serverless services only"]
+    direction LR
     subgraph MGMT["Deployment, Security and Cost"]
-      direction TB
+      direction LR
       OIDC["IAM OIDC Provider<br/>+ Deploy Role (main only)"]
       CFN["CloudFormation stack<br/>cis528-todo (SAM)"]
       Budget["AWS Budgets $1 alarm<br/>+ Cost Explorer"]
+      OIDC ~~~ CFN ~~~ Budget
     end
-    CF["CloudFront<br/>(HTTPS, single entry point)<br/>pending account verification"]
-    S3["S3 Bucket<br/>(private, frontend)"]
-    APIGW["API Gateway<br/>HTTP API<br/>(throttling)"]
-    Lambda["Lambda<br/>Node.js 24 (arm64)"]
-    DDB["DynamoDB<br/>(on-demand, encrypted)"]
-    CW["CloudWatch Logs"]
+    User["End User<br/>(Browser)"]
+    CF["CloudFront + private S3<br/>(EnableCloudFront switch,<br/>pending account verification)"]
+    APIGW["API Gateway HTTP API<br/>read-only GET routes<br/>(HTTPS, throttling)"]
+    Lambda["Lambda (Node.js 24)<br/>Deployment Tracker"]
+    DDB["DynamoDB<br/>Deployments table<br/>(on-demand, encrypted)"]
+    CW["CloudWatch Logs<br/>(14-day retention)"]
+    User -->|"HTTPS today"| APIGW
+    User -.->|"once verified"| CF
+    CF -.->|"/api/*"| APIGW
+    APIGW --> Lambda
+    Lambda -->|"read-only Query"| DDB
+    Lambda -->|"logs"| CW
   end
 
-  User -->|"HTTPS"| CF
-  User -.->|"HTTPS today: Lambda also<br/>serves the frontend"| APIGW
-  CF -->|"/* via Origin Access Control"| S3
-  CF -->|"/api/*"| APIGW
-  APIGW --> Lambda
-  Lambda -->|"least-privilege CRUD"| DDB
-  Lambda -->|"logs"| CW
+  PIPE ==>|"deploys via OIDC role (no stored AWS keys) + records deployment (DynamoDB PutItem)"| AWS

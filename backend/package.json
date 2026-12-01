@@ -1,9 +1,9 @@
 {
-  "name": "cis528-todo-backend",
-  "version": "1.0.0",
+  "name": "cis528-deployment-tracker-backend",
+  "version": "2.0.0",
   "private": true,
-  "description": "Lambda backend for the CIS 528 serverless todo app",
-  "main": "src/handlers/todos.js",
+  "description": "Lambda backend for the CIS 528 Deployment Tracker (read-only deployment API + static frontend)",
+  "main": "src/handlers/api.js",
   "engines": {
     "node": ">=24"
   },

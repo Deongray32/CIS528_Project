@@ -1,10 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  CIS 528 serverless todo app. CloudFront serves the static frontend from a
-  private S3 bucket (Origin Access Control) and proxies /api/* to an HTTP API
-  backed by a Lambda function and a DynamoDB table. With EnableCloudFront=false
-  the Lambda also serves the frontend and the HTTP API URL is the website.
+  CIS 528 Deployment Tracker. A read-only HTTP API (API Gateway + Lambda) reports
+  the currently deployed commit and the deployment history that the CI/CD
+  pipeline records in DynamoDB. CloudFront serves the static frontend from a
+  private S3 bucket (Origin Access Control) and proxies /api/* to the HTTP API.
+  With EnableCloudFront=false the Lambda also serves the frontend and the HTTP
+  API URL is the website.
 
 Parameters:
   EnableCloudFront:
@@ -14,6 +16,44 @@ Parameters:
     Description: >
       Create the CloudFront distribution and private S3 frontend bucket. Requires
       an account that AWS has verified for CloudFront.
+  # The pipeline overrides the following on every deploy; the defaults apply to
+  # local `sam deploy` runs.
+  CommitSha:
+    Type: String
+    Default: local
+    Description: Full git commit SHA being deployed
+  CommitMessage:
+    Type: String
+    Default: local
+    Description: First line of the commit message (truncated)
+  CommitAuthor:
+    Type: String
+    Default: local
+    Description: Commit author name
+  DeployedAt:
+    Type: String
+    Default: local
+    Description: ISO 8601 UTC time of the deployment
+  RunId:
+    Type: String
+    Default: local
+    Description: GitHub Actions run ID
+  RunNumber:
+    Type: String
+    Default: local
+    Description: GitHub Actions run number
+  RunUrl:
+    Type: String
+    Default: ''
+    Description: URL of the GitHub Actions run
+  RepoUrl:
+    Type: String
+    Default: https://github.com/Deongray32/CIS528_Project
+    Description: GitHub repository URL (used to link commits)
+  EnvironmentName:
+    Type: String
+    Default: local
+    Description: Environment label shown by the app (the pipeline sets production)
 
 Conditions:
   UseCloudFront: !Equals [!Ref EnableCloudFront, 'true']
@@ -27,80 +67,89 @@ Globals:
       - arm64
 
 Resources:
-  TodosTable:
+  # pk is always "DEPLOY" and sk is "<ISO timestamp>#<run id>", so one Query
+  # with ScanIndexForward=false returns the history newest first.
+  DeploymentsTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: id
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
           AttributeType: S
       KeySchema:
-        - AttributeName: id
+        - AttributeName: pk
           KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
       SSESpecification:
         SSEEnabled: true
 
-  TodoHttpApi:
+  TrackerHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       DefaultRouteSettings:
         ThrottlingBurstLimit: 20
         ThrottlingRateLimit: 10
 
-  TodoFunction:
+  TrackerFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: backend/
-      Handler: src/handlers/todos.handler
-      Description: CRUD API for todos
+      Handler: src/handlers/api.handler
+      Description: Read-only Deployment Tracker API and static frontend
       Environment:
         Variables:
-          TABLE_NAME: !Ref TodosTable
+          TABLE_NAME: !Ref DeploymentsTable
+          COMMIT_SHA: !Ref CommitSha
+          COMMIT_MESSAGE: !Ref CommitMessage
+          COMMIT_AUTHOR: !Ref CommitAuthor
+          DEPLOYED_AT: !Ref DeployedAt
+          RUN_ID: !Ref RunId
+          RUN_NUMBER: !Ref RunNumber
+          RUN_URL: !Ref RunUrl
+          REPO_URL: !Ref RepoUrl
+          ENVIRONMENT_NAME: !Ref EnvironmentName
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref TodosTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref DeploymentsTable
       Events:
-        ListTodos:
+        Health:
           Type: HttpApi
           Properties:
-            ApiId: !Ref TodoHttpApi
-            Path: /api/todos
+            ApiId: !Ref TrackerHttpApi
+            Path: /api/health
             Method: GET
-        CreateTodo:
+        Version:
           Type: HttpApi
           Properties:
-            ApiId: !Ref TodoHttpApi
-            Path: /api/todos
-            Method: POST
-        UpdateTodo:
+            ApiId: !Ref TrackerHttpApi
+            Path: /api/version
+            Method: GET
+        Deployments:
           Type: HttpApi
           Properties:
-            ApiId: !Ref TodoHttpApi
-            Path: /api/todos/{id}
-            Method: PUT
-        DeleteTodo:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref TodoHttpApi
-            Path: /api/todos/{id}
-            Method: DELETE
+            ApiId: !Ref TrackerHttpApi
+            Path: /api/deployments
+            Method: GET
         StaticRoot:
           Type: HttpApi
           Properties:
-            ApiId: !Ref TodoHttpApi
+            ApiId: !Ref TrackerHttpApi
             Path: /
             Method: GET
         StaticFiles:
           Type: HttpApi
           Properties:
-            ApiId: !Ref TodoHttpApi
+            ApiId: !Ref TrackerHttpApi
             Path: /{proxy+}
             Method: GET
 
-  TodoFunctionLogGroup:
+  TrackerFunctionLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/${TodoFunction}
+      LogGroupName: !Sub /aws/lambda/${TrackerFunction}
       RetentionInDays: 14
 
   FrontendBucket:
@@ -175,7 +224,7 @@ Resources:
             S3OriginConfig:
               OriginAccessIdentity: ''
           - Id: HttpApi
-            DomainName: !Sub ${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+            DomainName: !Sub ${TrackerHttpApi}.execute-api.${AWS::Region}.amazonaws.com
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols:
@@ -193,7 +242,7 @@ Resources:
             TargetOriginId: HttpApi
             ViewerProtocolPolicy: https-only
             Compress: true
-            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            AllowedMethods: [GET, HEAD]
             CachedMethods: [GET, HEAD]
             # Managed-CachingDisabled
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
@@ -206,16 +255,16 @@ Outputs:
     Value: !If
       - UseCloudFront
       - !Sub https://${Distribution.DomainName}
-      - !Sub https://${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+      - !Sub https://${TrackerHttpApi}.execute-api.${AWS::Region}.amazonaws.com
   ApiUrl:
     Description: Base URL of the API on the same origin as the website
     Value: !If
       - UseCloudFront
       - !Sub https://${Distribution.DomainName}/api
-      - !Sub https://${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api
+      - !Sub https://${TrackerHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api
   DirectApiUrl:
     Description: Base URL of the API directly on API Gateway (for debugging)
-    Value: !Sub https://${TodoHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api
+    Value: !Sub https://${TrackerHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api
   BucketName:
     Condition: UseCloudFront
     Description: S3 bucket holding the frontend files
@@ -225,5 +274,5 @@ Outputs:
     Description: CloudFront distribution ID (for cache invalidation)
     Value: !Ref Distribution
   TableName:
-    Description: DynamoDB table name
-    Value: !Ref TodosTable
+    Description: DynamoDB table the pipeline writes deployment records to
+    Value: !Ref DeploymentsTable
