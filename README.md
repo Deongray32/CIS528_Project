@@ -7,7 +7,7 @@ Every push to `main` is linted, unit tested and deployed to AWS by GitHub Action
 GitHub. The deployed web app is a **Deployment Tracker** that shows what the pipeline did: which commit is live,
 when it was deployed, by which pipeline run, and the history of every deployment.
 
-**Live URL:** https://rj7z2de316.execute-api.us-east-2.amazonaws.com
+**Live URL:** https://tzhxjh5wk0.execute-api.us-east-2.amazonaws.com
 
 ## Problem
 
