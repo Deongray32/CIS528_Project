@@ -17,8 +17,6 @@ const COST_PNG = path.join(HERE, "cost-explorer.png");
 const LIVE_URL_FILE = path.join(HERE, "live-url.txt");
 const OUT_FILE = path.join(HERE, "CIS528_Final_Presentation.pptx");
 
-const REPO_URL = "https://github.com/Deongray32/CIS528_Project";
-
 const C = {
   navy: "1F3A5F",
   navyDark: "142840",
@@ -56,7 +54,7 @@ function readLiveUrl() {
 
 const pptx = new PptxGenJS();
 pptx.layout = "LAYOUT_WIDE";
-pptx.author = "Deon Gray";
+pptx.author = "CIS 528";
 pptx.title = "CIS 528 Final Project - Deployment Tracker: CI/CD Pipeline for a Web Application on AWS";
 
 pptx.defineSlideMaster({
@@ -68,7 +66,7 @@ pptx.defineSlideMaster({
     { line: { x: 0.5, y: H - 0.45, w: W - 1.0, h: 0, line: { color: C.border, width: 1 } } },
     {
       text: {
-        text: "CIS 528 Cloud Computing  |  Deon Gray  |  Topic #5: CI/CD Pipeline for a Web Application",
+        text: "CIS 528 Cloud Computing  |  Topic #5: CI/CD Pipeline for a Web Application",
         options: { x: 0.5, y: H - 0.42, w: 10, h: 0.35, fontFace: FONT, fontSize: 12, color: C.muted },
       },
     },
@@ -156,7 +154,7 @@ function table(s, header, rows, opts) {
 {
   const s = pptx.addSlide();
   s.background = { color: C.navy };
-  s.addShape(pptx.ShapeType.rect, { x: 0, y: 4.55, w: W, h: 0.08, fill: { color: C.accent }, line: { color: C.accent, width: 0 } });
+  s.addShape(pptx.ShapeType.rect, { x: 0, y: 6.85, w: W, h: 0.08, fill: { color: C.accent }, line: { color: C.accent, width: 0 } });
   s.addText("CI/CD Pipeline for a Web Application on AWS", {
     x: 0.8, y: 1.0, w: W - 1.6, h: 0.9, fontFace: FONT, fontSize: 36, bold: true, color: C.white, fit: "shrink",
   });
@@ -169,18 +167,10 @@ function table(s, header, rows, opts) {
   s.addText("CIS 528 Cloud Computing - Final Project (Topic #5)", {
     x: 0.8, y: 3.6, w: W - 1.6, h: 0.5, fontFace: FONT, fontSize: 18, color: C.accent, bold: true,
   });
-  s.addText(
-    [
-      { text: "Deon Gray", options: { fontSize: 22, bold: true, color: C.white, breakLine: true } },
-      { text: REPO_URL, options: { fontSize: 14, color: "C9D6E8", hyperlink: { url: REPO_URL } } },
-    ],
-    { x: 0.8, y: 4.9, w: W - 1.6, h: 1.1, fontFace: FONT }
-  );
   s.addNotes(
-    "Introduce myself and the project. My topic is #5, a CI/CD pipeline for a web application: Developer, Git repo, " +
-      "CI/CD, AWS, application. Every time I push to main, GitHub Actions tests the code, deploys it to AWS with " +
-      "short-lived credentials, checks it, and records the deployment. The web app itself is a Deployment Tracker, so " +
-      "the app shows the pipeline's work: which commit is live and the history of every deployment."
+    "This is my CIS 528 final project. Topic #5 is a CI/CD pipeline for a web app. When I push to main, GitHub Actions " +
+      "tests the code, deploys it to AWS with short-lived credentials, checks it, and records the deployment. The app " +
+      "is a Deployment Tracker. It shows which commit is live and the history of every deploy."
   );
 }
 
@@ -188,9 +178,9 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "Problem Statement",
-    "Deploying by hand is slow and error prone, and afterwards it is hard to say what is actually running. Storing " +
-      "long-lived cloud keys in CI is a common security mistake. My goal was a production-style workflow: infrastructure " +
-      "as code, automated tests, keyless deployments, a post-deploy check, and visibility into what is deployed."
+    "Deploys by hand are slow, and then I can't tell what's actually running. Storing long-lived AWS keys in CI is a " +
+      "bad idea. I wanted infrastructure as code, tests on every push, deploys without stored keys, a check after " +
+      "deploy, and a page that shows what's live."
   );
   s.addText(
     bullets([
@@ -223,12 +213,11 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "Architecture",
-    "Top row: I push to main on GitHub, which triggers the GitHub Actions workflow. The test job runs lint and unit " +
-      "tests; if they pass, the deploy job assumes an IAM role through OIDC, runs sam deploy with the commit SHA and run " +
-      "ID as parameters, smoke-tests the new version and writes a deployment record to DynamoDB. Bottom: in AWS, the " +
-      "browser calls API Gateway over HTTPS; Lambda serves the page and the read-only API and reads DynamoDB. " +
-      "CloudFront with a private S3 bucket is built into the template behind a switch and waits on account verification. " +
-      "There is no VPC because everything is a managed serverless service."
+    "I push to main. GitHub Actions runs lint and unit tests. If they pass, the deploy job uses OIDC to get " +
+      "short-lived credentials, runs sam deploy with the commit SHA and run ID, smoke-tests the version, and writes " +
+      "a row to DynamoDB. The browser calls API Gateway over HTTPS. Lambda serves the page and the read-only API, " +
+      "and it reads DynamoDB. CloudFront and a private S3 bucket are in the template, but they're waiting on account " +
+      "verification. There's no VPC. These are all managed services."
   );
   if (fs.existsSync(ARCH_PNG)) {
     s.addImage(fitImage(ARCH_PNG, { x: 0.4, y: 1.2, w: W - 0.8, h: 5.25 }));
@@ -246,11 +235,11 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "Architecture Decisions",
-    "Six decisions. Serverless instead of EC2 because the traffic is tiny and I don't want to patch or pay for an idle " +
-      "server. SAM because it is CloudFormation with shortcuts for serverless resources. GitHub Actions with OIDC rather " +
-      "than CodePipeline because the code is on GitHub, it is free, and OIDC removes stored keys. us-east-2 because the " +
-      "account's organization policy only allows that region. CloudFront is behind a switch while AWS verifies the " +
-      "account. And no VPC, because there are no servers or private resources to put in one."
+    "Six choices. I used serverless because the traffic is tiny and I don't want to patch a server or pay for one " +
+      "that's idle. SAM is CloudFormation with shortcuts for Lambda and API Gateway. The code is already on GitHub, " +
+      "Actions is free, and OIDC means I don't store AWS keys. This Free plan account only allows us-east-2. " +
+      "CloudFront stays behind a switch until AWS verifies the account. I didn't add a VPC because there's nothing " +
+      "private to put in one."
   );
   cardGrid(s, [
     ["Serverless instead of EC2",
@@ -272,9 +261,9 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "Services Used & Why",
-    "Briefly go through each service and the reason it is in the design. Emphasize that each one is managed and " +
-      "pay-per-use, so there is nothing to run or maintain between deployments. S3 and CloudFront are in the template " +
-      "but switched off until AWS verifies the account for CloudFront."
+    "I'll go through each service and why it's here. They're all managed, and I only pay for what I use, so there's " +
+      "nothing to keep running between deploys. S3 and CloudFront are in the template, but the switch is off until " +
+      "AWS verifies the account."
   );
   table(
     s,
@@ -298,11 +287,10 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "CI/CD Pipeline Walkthrough",
-    "Walk through .github/workflows/deploy.yml. The test job runs on every push and pull request. The deploy job " +
-      "needs the test job and only runs for pushes to main. It exchanges a GitHub OIDC token for temporary credentials, " +
-      "runs sam build and sam deploy with the commit SHA, message, author, time and run ID as parameters, then " +
-      "smoke-tests the site: /api/version must report the SHA that was just pushed. Only then does it write the " +
-      "deployment record to DynamoDB, which the tracker page shows."
+    "This is the workflow file. The test job runs on every push and pull request. The deploy job waits for tests " +
+      "and only runs when I push to main. It trades the GitHub OIDC token for temporary credentials, runs sam build " +
+      "and sam deploy, and passes in the commit SHA, message, author, time, and run ID. Then it checks that " +
+      "/api/version matches the SHA I just pushed. Only then does it write the deployment to DynamoDB."
   );
   const steps = [
     ["1", "git push", "to main"],
@@ -363,10 +351,10 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "The Application: Deployment Tracker",
-    "The app is deliberately about the pipeline. The homepage shows the live commit with a link to it on GitHub, the " +
-      "message, author, how long ago it was deployed and a link to the Actions run, plus the full history. The API is " +
-      "public but read-only: there is no write endpoint at all. Only the pipeline can add records, through its IAM role " +
-      "with PutItem on this one table. Version details come from Lambda environment variables set at deploy time."
+    "The app is about the pipeline. The homepage shows the live commit, the message, the author, how long ago it " +
+      "went out, and a link to the Actions run, plus the history. The API is public, but it's read-only. There's no " +
+      "write endpoint. Only the pipeline can add records, with PutItem on this one table. The version details come " +
+      "from Lambda environment variables set at deploy time."
   );
   card(s, {
     x: 0.55, y: 1.3, w: 6.0, h: 5.55, title: "What the homepage shows",
@@ -404,17 +392,16 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "Security Configuration (1/2): Identity and Access",
-    "GitHub never holds AWS keys. The deploy role's trust policy only accepts OIDC tokens for the main branch of my " +
-      "repo, matched by the ID-based subject that includes the owner and repository IDs. The deploy role can only " +
-      "manage this stack, and its only data permission is PutItem on the deployments table. The Lambda role can only " +
-      "read that table, and the public API has no write routes. Day-to-day work uses the IAM user cis528project-admin, " +
-      "not root. MFA is not enabled yet - that is a planned next step."
+    "GitHub never holds AWS keys. The deploy role only trusts OIDC tokens for the main branch. The subject includes " +
+      "the owner and repo IDs. The role can only change this stack, and its only data permission is PutItem on the " +
+      "deployments table. Lambda can only read that table. The public API has no write routes. Day to day I use the " +
+      "IAM user cis528project-admin, not root."
   );
   cardGrid(s, [
     ["Keyless CI/CD (OIDC)",
       "No AWS keys stored in GitHub. Each run gets ~1 hour STS credentials for the deploy role."],
     ["Trust limited to main",
-      "Role trusts only repo:Deongray32@258336672/CIS528_Project@1478456155:ref:refs/heads/main (ID-based subject)."],
+      "The role only trusts the main branch. The OIDC subject includes the owner and repo IDs."],
     ["Least-privilege deploy role",
       "Scoped to stack cis528-todo resources; can pass roles only to Lambda. Data access: dynamodb:PutItem on the deployments table only."],
     ["Read-only Lambda role",
@@ -422,17 +409,16 @@ function table(s, header, rows, opts) {
     ["Read-only public API",
       "GET routes only - no public write surface. API Gateway throttling: 10 requests/s, burst 20."],
     ["Account access",
-      "Daily work as IAM user cis528project-admin, not root. Planned: enable MFA on root and the IAM admin."],
+      "Day-to-day work uses IAM user cis528project-admin, not the root user."],
   ], { cols: 2, titleSize: 17, bodySize: 16 });
 }
 {
   const s = contentSlide(
     "Security Configuration (2/2): Network, Data and Cost",
-    "Everything is HTTPS: API Gateway only accepts TLS, and CloudFront redirects HTTP to HTTPS once it is enabled. " +
-      "No VPC is used because there are no servers or private resources - every component is a managed serverless " +
-      "service with no inbound ports to manage. DynamoDB encrypts data at rest and logs are kept 14 days. A $1 budget " +
-      "alarm emails me. One known gap: my local CLI uses a long-lived access key for the admin user, which I delete " +
-      "at teardown."
+    "It's all HTTPS. API Gateway only accepts TLS, and CloudFront will redirect HTTP to HTTPS once it's on. I don't " +
+      "use a VPC. There are no servers and no private resources, so there are no inbound ports to manage. DynamoDB " +
+      "encrypts data at rest, and I keep logs for 14 days. A $1 budget alarm emails me. One gap: my local CLI uses " +
+      "a long-lived access key for the admin user. I delete that key when I tear the project down."
   );
   cardGrid(s, [
     ["HTTPS only",
@@ -454,11 +440,12 @@ function table(s, header, rows, opts) {
 {
   const s = contentSlide(
     "Cost Analysis",
-    "Every service is pay-per-use and my usage is tiny, so it sits well inside the Free Tier limits. Expected monthly " +
-      "cost is about $0.00. CloudFront and S3 are not deployed yet. Accounts created after July 2025 use the new Free " +
-      "Tier with credits, but the always-free limits for Lambda, DynamoDB storage and CloudWatch still apply. The " +
-      "screenshot shows actual spend from Cost Explorer, and the $1 budget alarm would warn me long before any real " +
-      "charge. Everything is torn down within 24 hours after the demo."
+    "I only pay for what I use, and I barely use any of it, so this stays inside the free limits. I checked Cost " +
+      "Explorer. Unblended cost was $0.00 for all of November 2026, and $0.00 for December 1 so far. That December " +
+      "number is still estimated. Each day from November 18 through December 1 was $0.00. November's services, " +
+      "including Lambda, API Gateway, DynamoDB, S3, and CloudWatch, were $0.00 each. CloudFront and the frontend " +
+      "bucket aren't deployed. The $1 budget alarm is on, and actual spend is $0.00. I still delete everything " +
+      "within 24 hours after the demo."
   );
   table(
     s,
@@ -474,16 +461,19 @@ function table(s, header, rows, opts) {
       ["S3 + CloudFront", "Not deployed (switch off)", "-", "$0.00"],
       ["Total", "", "", "~$0.00"],
     ],
-    { x: 0.45, y: 1.3, w: 7.35, colW: [2.05, 2.55, 1.75, 1.0], rowH: 0.46, fontSize: 12 }
+    { x: 0.45, y: 1.22, w: 7.35, colW: [2.05, 2.55, 1.75, 1.0], rowH: 0.40, fontSize: 12 }
   );
-  s.addText("Teardown rule: all resources are deleted within 24 hours after the demo (infra/teardown.ps1).", {
-    x: 0.45, y: 6.25, w: 7.35, h: 0.55, fontFace: FONT, fontSize: 13, bold: true, color: C.navy, valign: "middle",
+  s.addText("Cost Explorer unblended cost: $0.00 for November 2026 (final) and $0.00 for December 1 (estimated). Each day from Nov 18 to Dec 1 was $0.00. The $1 budget alarm is on.", {
+    x: 0.45, y: 5.32, w: 7.35, h: 0.85, fontFace: FONT, fontSize: 14, color: C.text, valign: "top",
   });
-  const box = { x: 8.0, y: 1.3, w: 4.9, h: 5.5 };
+  s.addText("Teardown rule: all resources are deleted within 24 hours after the demo (infra/teardown.ps1).", {
+    x: 0.45, y: 6.2, w: 7.35, h: 0.5, fontFace: FONT, fontSize: 13, bold: true, color: C.navy, valign: "middle",
+  });
+  const box = { x: 8.0, y: 1.22, w: 4.9, h: 5.5 };
   if (fs.existsSync(COST_PNG)) {
     s.addShape(pptx.ShapeType.rect, { ...box, fill: { color: C.white }, line: { color: C.border, width: 1 } });
     s.addImage(fitImage(COST_PNG, { x: box.x + 0.1, y: box.y + 0.1, w: box.w - 0.2, h: box.h - 0.55 }));
-    s.addText("AWS Cost Explorer - actual spend", {
+    s.addText("Unblended cost: Nov $0.00, Dec 1 $0.00", {
       x: box.x, y: box.y + box.h - 0.42, w: box.w, h: 0.38, align: "center",
       fontFace: FONT, fontSize: 12, italic: true, color: C.muted,
     });
@@ -507,11 +497,10 @@ function table(s, header, rows, opts) {
   const liveUrl = readLiveUrl();
   const s = contentSlide(
     "Live Demo",
-    "Open the live URL and point out the current commit, how long ago it was deployed, and the history table. Then make " +
-      "a small visible change, push to main, and show the GitHub Actions run going through test, deploy, smoke test " +
-      "and record. Refresh the tracker: the new SHA is live and a new row appears at the top. If time is short, show a " +
-      "completed run and the CloudFormation stack instead. The site runs on the API Gateway HTTPS URL because " +
-      "CloudFront is waiting on AWS account verification."
+    "I'll open the live URL and show the current commit, how long ago it went out, and the history. Then I'll push " +
+      "a small change and watch the Actions run: test, deploy, smoke test, record. After a refresh, the new SHA is " +
+      "live and there's a new row at the top. If I'm short on time, I'll show a finished run and the CloudFormation " +
+      "stack. The site is on the API Gateway HTTPS URL because CloudFront is still waiting on account verification."
   );
   s.addText("Live application URL", {
     x: 0.6, y: 1.4, w: W - 1.2, h: 0.5, fontFace: FONT, fontSize: 18, bold: true, color: C.muted,
@@ -539,93 +528,66 @@ function table(s, header, rows, opts) {
     ),
     { x: 0.6, y: 3.55, w: W - 1.2, h: 2.6, fontFace: FONT, valign: "top" }
   );
-  s.addText([{ text: `Source: ${REPO_URL}`, options: { hyperlink: { url: REPO_URL } } }], {
-    x: 0.6, y: 6.25, w: W - 1.2, h: 0.4, fontFace: FONT, fontSize: 14, color: C.muted,
-  });
 }
 
 // 12-13. Challenges & Lessons Learned
-const challengeTable = { x: 0.5, y: 1.3, w: W - 1.0, colW: [5.0, 7.333], fontSize: 15, rowH: [0.5, 1.2, 1.2, 1.2, 1.2] };
 {
   const s = contentSlide(
-    "Challenges & Lessons Learned (1/2): Accounts and Regions",
-    "The AWS Academy Learner Lab does not allow creating IAM roles or OIDC providers, which made keyless CI/CD " +
-      "impossible, so I moved to a new account. The first new account sat in an AWS Organization with a restrictive " +
-      "service control policy. The second, a Free plan account, is region-locked: us-east-1 is denied and us-east-2 " +
-      "allowed. Because the errors named CloudFormation, Lambda and DynamoDB, I first misread it as a service ban. " +
-      "Reading the SCP error and the region in the resource ARN, then testing the same call per region, showed the real " +
-      "cause. Then CloudFront refused to create a distribution until AWS Support verifies the account, so I added the " +
-      "EnableCloudFront switch."
+    "Challenges & Lessons Learned (1/2): Region and CloudFront",
+    "This Free plan account only allows us-east-2. Calls in us-east-1 are denied. The error names the service, so " +
+      "at first I thought CloudFormation, Lambda, and DynamoDB were blocked. The region in the ARN was the real " +
+      "clue. I tried the same call in each region and deployed to us-east-2. CloudFront also won't create a " +
+      "distribution until AWS verifies the account, so I added a switch and the site is served from API Gateway for now."
   );
   table(
     s,
     ["Challenge", "What I did / learned"],
     [
-      ["AWS Academy Learner Lab blocked IAM role and OIDC provider creation",
-        "Moved to my own AWS account, protected by a $1 budget alarm"],
-      ["First new account was in an AWS Organization with a restrictive SCP",
-        "Learned how SCPs override IAM permissions; moved to a Free plan account"],
-      ["Free plan account is region-locked (us-east-1 denied, us-east-2 allowed); first misread as a ban on CloudFormation, Lambda and DynamoDB",
-        "Read the SCP error and the region in the resource ARN, re-ran the same call per region, and deployed to us-east-2 unchanged"],
-      ["CloudFront requires account verification on new accounts",
-        "Opened a Support case; added an EnableCloudFront switch so Lambda serves the site over API Gateway HTTPS meanwhile"],
+      ["Free plan account is region-locked. us\u2011east\u20111 is denied, and us\u2011east\u20112 works.",
+        "I first read the errors as a ban on CloudFormation, Lambda, and DynamoDB. The SCP message and the region in the ARN showed the real cause. I retried the same call in each region and deployed to us-east-2."],
+      ["CloudFront needs the account to be verified.",
+        "I opened a Support case and added an EnableCloudFront switch. Lambda serves the site over API Gateway HTTPS until AWS verifies the account."],
     ],
-    challengeTable
+    { x: 0.5, y: 1.35, w: W - 1.0, colW: [4.6, 7.733], fontSize: 16, rowH: [0.55, 2.15, 2.15] }
   );
 }
 {
   const s = contentSlide(
-    "Challenges & Lessons Learned (2/2): Pipeline and App",
-    "GitHub changed the OIDC subject claim to include immutable owner and repository IDs, so the role's trust policy " +
-      "rejected the old repo:owner/repo format until I updated it. The nodejs20.x Lambda runtime was deprecated, so the " +
-      "function runs Node.js 24, and I moved every GitHub Action to its Node 24 major to remove deprecation warnings. " +
-      "Finally, my first app was a todo list, which overlapped with another course topic, so I turned it into a " +
-      "Deployment Tracker that shows the pipeline's own work. Overall lesson: short-lived credentials are both safer " +
-      "and easier than long-lived keys."
+    "Challenges & Lessons Learned (2/2): Pipeline",
+    "GitHub's OIDC subject includes the owner and repo IDs, so AssumeRole failed until I updated the trust policy. " +
+      "I still limit it to main. The first deploy of the new API failed because the role was missing " +
+      "apigateway:TagResource. I added that permission and deployed again. Node.js 20 is deprecated, so the " +
+      "function and the GitHub Actions are on Node 24 now."
   );
   table(
     s,
     ["Challenge", "What I did / learned"],
     [
-      ["GitHub's OIDC subject now embeds owner and repo IDs (repo:owner@id/repo@id:...); AssumeRole failed",
-        "Updated the trust policy to match the ID-based subject, still restricted to the main branch"],
-      ["Deprecated runtimes: nodejs20.x Lambda runtime and Node 20 GitHub Actions",
-        "Upgraded the function to Node.js 24 and every action to its Node 24 major version"],
-      ["The first app (a todo list) overlapped with another course topic",
-        "Pivoted to a Deployment Tracker that puts the CI/CD pipeline itself on screen"],
-      ["Temporary credentials vs long-lived access keys",
-        "OIDC + STS gives ~1 hour credentials per run - nothing to rotate or leak"],
+      ["GitHub's OIDC subject includes the owner and repo IDs, so AssumeRole failed.",
+        "I updated the trust policy to the ID-based subject and kept it limited to the main branch."],
+      ["The first deploy of the new API was missing apigateway:TagResource.",
+        "I added that permission to the deploy role and deployed again."],
+      ["Node.js 20 is deprecated for Lambda and for GitHub Actions.",
+        "I moved the function to Node.js 24 and every action to its Node 24 major version."],
     ],
-    challengeTable
+    { x: 0.5, y: 1.35, w: W - 1.0, colW: [5.3, 7.033], fontSize: 16, rowH: [0.5, 1.55, 1.55, 1.55] }
   );
 }
 
-// 14. Next Steps & Teardown
+// 14. Next Steps
 {
   const s = contentSlide(
-    "Next Steps & Teardown",
-    "Planned next steps: enable MFA on the root user and the IAM admin user, switch CloudFront on once AWS verifies " +
-      "the account, and add the Cost Explorer screenshot. Within 24 hours after the demo I run infra/teardown.ps1, " +
-      "which deletes every stack, bucket, the budget and leftover logs, then delete the admin access key and user."
+    "Next Steps",
+    "Two things I still want to build. After AWS verifies the account, I'll turn CloudFront on so the site is " +
+      "served from the CDN and the S3 bucket stays private. I also want another check in the pipeline. A health " +
+      "check should have to pass before the deploy is recorded."
   );
-  card(s, {
-    x: 0.55, y: 1.3, w: 6.0, h: 5.55, title: "Planned next steps",
-    body: bullets([
-      "Enable MFA on the root user and on IAM admin cis528project-admin",
-      "Turn on CloudFront (EnableCloudFront=true) once AWS Support verifies the account",
-      "Add the AWS Cost Explorer screenshot to the cost slide",
-      "Optional: a staging environment with a manual approval before production",
-    ], { size: 16, space: 10 }),
-  });
-  card(s, {
-    x: 6.85, y: 1.3, w: 5.95, h: 5.55, title: "Teardown: within 24 hours after the demo",
-    body: bullets([
-      "Run infra/teardown.ps1 (asks for confirmation; the Force switch skips it)",
-      "Deletes the app stack, the SAM artifact bucket and stack, the OIDC stack, the $1 budget and leftover log groups",
-      "Idempotent: skips anything already gone",
-      "Then in the console: delete the cis528project-admin access key and user, and check Billing / Cost Explorer",
-    ], { size: 16, space: 10 }),
-  });
+  cardGrid(s, [
+    ["Turn CloudFront on",
+      "After AWS verifies the account, I'll set EnableCloudFront=true. The site will be served from the CDN, and the S3 bucket stays private."],
+    ["Add a health check",
+      "The deploy job already checks that /api/version matches the SHA. I'll add a health check that has to pass before the deployment is recorded."],
+  ], { cols: 2, top: 1.45, bottom: 6.7, titleSize: 22, bodySize: 20 });
 }
 
 // 15. Q&A
@@ -641,13 +603,12 @@ const challengeTable = { x: 0.5, y: 1.3, w: W - 1.0, colW: [5.0, 7.333], fontSiz
   });
   s.addText(
     [
-      { text: "Thank you!  -  Deon Gray", options: { fontSize: 22, color: C.white, bold: true, breakLine: true } },
-      { text: REPO_URL, options: { fontSize: 16, color: "C9D6E8", breakLine: true, hyperlink: { url: REPO_URL } } },
+      { text: "Thank you!", options: { fontSize: 22, color: C.white, bold: true, breakLine: true } },
       { text: `Live app: ${liveUrl || "TBD"}`, options: { fontSize: 16, color: "C9D6E8" } },
     ],
     { x: 0.8, y: 3.8, w: W - 1.6, h: 1.6, fontFace: FONT, align: "center" }
   );
-  s.addNotes("Thank the audience and invite questions about the pipeline, the architecture, security or cost.");
+  s.addNotes("Thanks. I'm happy to take questions about the pipeline, the architecture, security, or cost.");
 }
 
 pptx.writeFile({ fileName: OUT_FILE }).then((f) => {

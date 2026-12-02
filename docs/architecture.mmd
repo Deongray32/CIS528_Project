@@ -6,8 +6,8 @@ config:
 flowchart TB
   subgraph PIPE["Developer -> GitHub -> GitHub Actions"]
     direction LR
-    Dev["Developer<br/>(Deon Gray)"]
-    Repo["GitHub Repo<br/>Deongray32/CIS528_Project<br/>branch: main"]
+    Dev["Developer"]
+    Repo["GitHub repository<br/>branch: main"]
     Test["Test job<br/>npm ci, ESLint,<br/>Jest unit tests"]
     Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>(commit SHA + run ID baked in)<br/>3. Smoke test: /api/version = pushed SHA<br/>4. Record deployment (PutItem)"]
     Dev -->|"git push"| Repo
