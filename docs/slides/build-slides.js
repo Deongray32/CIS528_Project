@@ -2,7 +2,8 @@
  * Builds CIS528_Final_Presentation.pptx.
  *
  * Optional inputs (picked up automatically when present, next to this script):
- *   cost-explorer.png  -> embedded on the Cost Analysis slide
+ *   cost-breakdown.png -> Cost Explorer breakdown screenshot
+ *   cost-overview.png  -> Cost Explorer overview screenshot
  *   live-url.txt       -> first line is used as the live demo URL
  *
  * Usage: npm install && node build-slides.js
@@ -13,7 +14,8 @@ const PptxGenJS = require("pptxgenjs");
 
 const HERE = __dirname;
 const ARCH_PNG = path.join(HERE, "..", "architecture.png");
-const COST_PNG = path.join(HERE, "cost-explorer.png");
+const COST_BREAKDOWN_PNG = path.join(HERE, "cost-breakdown.png");
+const COST_OVERVIEW_PNG = path.join(HERE, "cost-overview.png");
 const LIVE_URL_FILE = path.join(HERE, "live-url.txt");
 const OUT_FILE = path.join(HERE, "CIS528_Final_Presentation.pptx");
 
@@ -216,8 +218,7 @@ function table(s, header, rows, opts) {
     "I push to main. GitHub Actions runs lint and unit tests. If they pass, the deploy job uses OIDC to get " +
       "short-lived credentials, runs sam deploy with the commit SHA and run ID, smoke-tests the version, and writes " +
       "a row to DynamoDB. The browser calls API Gateway over HTTPS. Lambda serves the page and the read-only API, " +
-      "and it reads DynamoDB. CloudFront and a private S3 bucket are in the template, but they're waiting on account " +
-      "verification. There's no VPC. These are all managed services."
+      "and it reads DynamoDB. There's no VPC. These are all managed services."
   );
   if (fs.existsSync(ARCH_PNG)) {
     s.addImage(fitImage(ARCH_PNG, { x: 0.4, y: 1.2, w: W - 0.8, h: 5.25 }));
@@ -281,6 +282,39 @@ function table(s, header, rows, opts) {
     ],
     { x: 0.5, y: 1.3, w: W - 1.0, colW: [2.9, 5.6, 3.833], rowH: 0.5, fontSize: 14 }
   );
+}
+
+// 5b. Pros and cons of the service choice, as a group
+{
+  const s = contentSlide(
+    "Services: Pros and Cons",
+    "This is the tradeoff of the whole setup, not a score for each service. The upside is I don't run a server, I " +
+      "only pay when something happens, and one template updates the app together. GitHub never stores an AWS key. " +
+      "The downside is I can't log into a machine when something breaks. I have to read logs. A new account can also " +
+      "be blocked from a service I want, and the code is tied to AWS. This account can only deploy in us-east-2."
+  );
+  card(s, {
+    x: 0.55, y: 1.35, w: 6.0, h: 5.4, title: "What works well",
+    body: bullets([
+      "No server to patch, start, or leave running",
+      "I pay when someone visits or a deploy runs, not by the hour",
+      "One template updates the app in one step",
+      "GitHub deploys with a short-lived sign-in, not a stored key",
+    ], { size: 18, space: 14 }),
+    titleSize: 22,
+    bodySize: 18,
+  });
+  card(s, {
+    x: 6.8, y: 1.35, w: 6.0, h: 5.4, title: "What I give up",
+    body: bullets([
+      "I can't sign in to a machine. Logs are how I see a failure",
+      "A new account can be blocked from a service I planned to use",
+      "The app is tied to these AWS pieces. Moving it means rewriting them",
+      "This account can only deploy in us-east-2",
+    ], { size: 18, space: 14 }),
+    titleSize: 22,
+    bodySize: 18,
+  });
 }
 
 // 6. CI/CD Pipeline
@@ -436,63 +470,74 @@ function table(s, header, rows, opts) {
   ], { cols: 2, titleSize: 17, bodySize: 16 });
 }
 
-// 10. Cost Analysis
+// 10. Cost Analysis (console screenshots)
 {
   const s = contentSlide(
-    "Cost Analysis",
-    "I only pay for what I use, and I barely use any of it, so this stays inside the free limits. I checked Cost " +
-      "Explorer. Unblended cost was $0.00 for all of November 2026, and $0.00 for December 1 so far. That December " +
-      "number is still estimated. Each day from November 18 through December 1 was $0.00. November's services, " +
-      "including Lambda, API Gateway, DynamoDB, S3, and CloudWatch, were $0.00 each. CloudFront and the frontend " +
-      "bucket aren't deployed. The $1 budget alarm is on, and actual spend is $0.00. I still delete everything " +
-      "within 24 hours after the demo."
+    "Cost Analysis (1/2): Console",
+    "This is the Cost Explorer console for June through November 2026. The overview says the total is $0.00, the " +
+      "average month is $0.00, and it counted 11 services. The breakdown table is $0.00 for every service, every " +
+      "month. The console rounds to the nearest cent, so a one-cent charge does not show up here. The AWS assistant " +
+      "is where that charge shows up. That is the next slide."
   );
-  table(
-    s,
-    ["Service", "Free Tier (per month)", "Expected usage", "Est. cost"],
-    [
-      ["Lambda", "1M requests + 400K GB-s", "< 5K requests", "$0.00"],
-      ["API Gateway HTTP", "1M calls (12-mo Free Tier)", "< 5K calls", "$0.00"],
-      ["DynamoDB", "25 GB storage", "< 1 MB, < 5K req", "~$0.00"],
-      ["CloudWatch Logs", "5 GB ingest + storage", "< 50 MB", "$0.00"],
-      ["CloudFormation", "Free for AWS resources", "3 stacks", "$0.00"],
-      ["GitHub Actions", "Free for public repos", "~3 min per run", "$0.00"],
-      ["Budgets / Cost Explorer", "Budgets free; CE console free", "1 budget", "$0.00"],
-      ["S3 + CloudFront", "Not deployed (switch off)", "-", "$0.00"],
-      ["Total", "", "", "~$0.00"],
-    ],
-    { x: 0.45, y: 1.22, w: 7.35, colW: [2.05, 2.55, 1.75, 1.0], rowH: 0.40, fontSize: 12 }
-  );
-  s.addText("Cost Explorer unblended cost: $0.00 for November 2026 (final) and $0.00 for December 1 (estimated). Each day from Nov 18 to Dec 1 was $0.00. The $1 budget alarm is on.", {
-    x: 0.45, y: 5.32, w: 7.35, h: 0.85, fontFace: FONT, fontSize: 14, color: C.text, valign: "top",
+  s.addText("Cost Explorer console, June through November 2026. It shows $0.00 because it rounds to the nearest cent.", {
+    x: 0.45, y: 1.15, w: 12.4, h: 0.4, fontFace: FONT, fontSize: 16, color: C.text, valign: "middle",
   });
-  s.addText("Teardown rule: all resources are deleted within 24 hours after the demo (infra/teardown.ps1).", {
-    x: 0.45, y: 6.2, w: 7.35, h: 0.5, fontFace: FONT, fontSize: 13, bold: true, color: C.navy, valign: "middle",
-  });
-  const box = { x: 8.0, y: 1.22, w: 4.9, h: 5.5 };
-  if (fs.existsSync(COST_PNG)) {
-    s.addShape(pptx.ShapeType.rect, { ...box, fill: { color: C.white }, line: { color: C.border, width: 1 } });
-    s.addImage(fitImage(COST_PNG, { x: box.x + 0.1, y: box.y + 0.1, w: box.w - 0.2, h: box.h - 0.55 }));
-    s.addText("Unblended cost: Nov $0.00, Dec 1 $0.00", {
-      x: box.x, y: box.y + box.h - 0.42, w: box.w, h: 0.38, align: "center",
-      fontFace: FONT, fontSize: 12, italic: true, color: C.muted,
-    });
-  } else {
+  if (fs.existsSync(COST_OVERVIEW_PNG)) {
+    const overview = fitImage(COST_OVERVIEW_PNG, { x: 0.45, y: 1.6, w: 12.4, h: 0.85 });
     s.addShape(pptx.ShapeType.rect, {
-      ...box, fill: { color: C.light }, line: { color: C.accent, width: 2, dashType: "dash" },
+      x: overview.x - 0.03, y: overview.y - 0.03, w: overview.w + 0.06, h: overview.h + 0.06,
+      fill: { color: C.white }, line: { color: C.border, width: 1 },
     });
-    s.addText(
-      [
-        { text: "PLACEHOLDER", options: { fontSize: 14, bold: true, color: C.accent, breakLine: true } },
-        { text: "Insert AWS Cost Explorer screenshot here", options: { fontSize: 20, bold: true, color: C.navy, breakLine: true } },
-        { text: "Save it as docs/slides/cost-explorer.png and re-run node build-slides.js", options: { fontSize: 12, color: C.muted } },
-      ],
-      { ...box, align: "center", valign: "middle", fontFace: FONT }
-    );
+    s.addImage(overview);
+  }
+  if (fs.existsSync(COST_BREAKDOWN_PNG)) {
+    const breakdown = fitImage(COST_BREAKDOWN_PNG, { x: 0.45, y: 2.58, w: 12.4, h: 4.25 });
+    s.addShape(pptx.ShapeType.rect, {
+      x: breakdown.x - 0.03, y: breakdown.y - 0.03, w: breakdown.w + 0.06, h: breakdown.h + 0.06,
+      fill: { color: C.white }, line: { color: C.border, width: 1 },
+    });
+    s.addImage(breakdown);
   }
 }
 
-// 11. Live Demo
+// 11. Cost Analysis (AWS assistant detail)
+{
+  const s = contentSlide(
+    "Cost Analysis (2/2): AWS Assistant",
+    "This information is from AWS assistant. It covers June 1 through November 30, 2026. The console table shows " +
+      "$0.00 because it rounds to the nearest cent. The assistant is where the one-cent Cost Explorer charge shows " +
+      "up. The only measurable charges are in November, about $0.0102. Cost Explorer was $0.0100, about 98 percent. " +
+      "Those are API calls, including this analysis. S3 was $0.000138. API Gateway was $0.000015. Secrets Manager " +
+      "and DynamoDB were fractions of a cent. CloudFormation, KMS, Lambda, SNS, SQS, and CloudWatch were $0.00, " +
+      "inside the free tier. No anomalies. The $1 budget alarm is still on. I still delete everything within 24 " +
+      "hours after the demo."
+  );
+  s.addText("This information is from AWS assistant. June 1 through November 30, 2026. The console rounds to the nearest cent and shows $0.00. These are the finer numbers.", {
+    x: 0.45, y: 1.18, w: 12.4, h: 0.7, fontFace: FONT, fontSize: 16, color: C.text, valign: "top",
+  });
+  table(
+    s,
+    ["Service", "Amount"],
+    [
+      ["AWS Cost Explorer", "$0.0100 (about 98%)"],
+      ["Amazon S3", "$0.000138"],
+      ["API Gateway", "$0.000015"],
+      ["Secrets Manager", "fraction of a cent"],
+      ["DynamoDB", "fraction of a cent"],
+      ["CloudFormation, KMS, Lambda, SNS, SQS, CloudWatch", "$0.00 (free tier)"],
+      ["November total", "about $0.0102"],
+    ],
+    { x: 0.45, y: 1.95, w: 12.4, colW: [8.3, 4.1], rowH: 0.48, fontSize: 16 }
+  );
+  s.addText("Only November had a measurable charge. Cost Explorer is API calls, including this report. No anomalies. The $1 budget alarm is still on.", {
+    x: 0.45, y: 5.9, w: 12.4, h: 0.45, fontFace: FONT, fontSize: 15, color: C.text, valign: "middle",
+  });
+  s.addText("Teardown rule: all resources are deleted within 24 hours after the demo (infra/teardown.ps1).", {
+    x: 0.45, y: 6.4, w: 12.4, h: 0.4, fontFace: FONT, fontSize: 14, bold: true, color: C.navy, valign: "middle",
+  });
+}
+
+// 12. Live Demo
 {
   const liveUrl = readLiveUrl();
   const s = contentSlide(
@@ -530,7 +575,7 @@ function table(s, header, rows, opts) {
   );
 }
 
-// 12-13. Challenges & Lessons Learned
+// 13-14. Challenges & Lessons Learned
 {
   const s = contentSlide(
     "Challenges & Lessons Learned (1/2): Region and CloudFront",
@@ -574,7 +619,7 @@ function table(s, header, rows, opts) {
   );
 }
 
-// 14. Next Steps
+// 15. Next Steps
 {
   const s = contentSlide(
     "Next Steps",
@@ -590,7 +635,7 @@ function table(s, header, rows, opts) {
   ], { cols: 2, top: 1.45, bottom: 6.7, titleSize: 22, bodySize: 20 });
 }
 
-// 15. Q&A
+// 16. Q&A
 {
   const liveUrl = readLiveUrl();
   const s = pptx.addSlide();
@@ -614,6 +659,7 @@ function table(s, header, rows, opts) {
 pptx.writeFile({ fileName: OUT_FILE }).then((f) => {
   console.log(`Wrote ${f}`);
   console.log(`  architecture.png : ${fs.existsSync(ARCH_PNG) ? "embedded" : "MISSING"}`);
-  console.log(`  cost-explorer.png: ${fs.existsSync(COST_PNG) ? "embedded" : "placeholder"}`);
+  console.log(`  cost-breakdown.png: ${fs.existsSync(COST_BREAKDOWN_PNG) ? "embedded" : "MISSING"}`);
+  console.log(`  cost-overview.png : ${fs.existsSync(COST_OVERVIEW_PNG) ? "embedded" : "MISSING"}`);
   console.log(`  live URL         : ${readLiveUrl() || "TBD"}`);
 });

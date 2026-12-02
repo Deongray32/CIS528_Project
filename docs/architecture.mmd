@@ -1,41 +1,41 @@
 ---
 config:
+  theme: base
+  themeVariables:
+    fontFamily: "Segoe UI, Arial, sans-serif"
+    fontSize: "18px"
+    primaryColor: "#F3F5F8"
+    primaryTextColor: "#1E1E1E"
+    primaryBorderColor: "#1F3A5F"
+    lineColor: "#1F3A5F"
+    clusterBkg: "#FFFFFF"
+    clusterBorder: "#1F3A5F"
+    titleColor: "#1F3A5F"
+    edgeLabelBackground: "#FFFFFF"
   flowchart:
-    wrappingWidth: 320
+    wrappingWidth: 280
+    htmlLabels: true
+    nodeSpacing: 18
+    rankSpacing: 32
+    padding: 12
+    curve: basis
 ---
 flowchart TB
-  subgraph PIPE["Developer -> GitHub -> GitHub Actions"]
+  subgraph PIPE["GitHub Actions"]
     direction LR
-    Dev["Developer"]
-    Repo["GitHub repository<br/>branch: main"]
-    Test["Test job<br/>npm ci, ESLint,<br/>Jest unit tests"]
-    Deploy["Deploy job (main only)<br/>1. OIDC AssumeRole (short-lived creds)<br/>2. sam build + sam deploy<br/>(commit SHA + run ID baked in)<br/>3. Smoke test: /api/version = pushed SHA<br/>4. Record deployment (PutItem)"]
-    Dev -->|"git push"| Repo
-    Repo -->|"triggers workflow"| Test
-    Test -->|"on success"| Deploy
+    Dev["Developer"] -->|"pushes to main"| GH["GitHub<br/>main"]
+    GH -->|"runs the checks"| Checks["Checks<br/>JavaScript mistakes, then automated tests<br/>of the health, version, and deployment APIs,<br/>and that the site only serves its own page files.<br/>If checks fail, nothing deploys."]
+    Checks -->|"checks pass"| Deploy["If checks pass<br/>Sign in to AWS with OIDC<br/>(no stored AWS keys)<br/>and run sam deploy"]
+    Deploy -->|"stack updated"| After["After deploy<br/>Call the live site.<br/>The page must load and<br/>/api/version must match the new commit.<br/>Then write one history row."]
   end
 
-  subgraph AWS["AWS Cloud (us-east-2, Ohio) - no VPC: managed serverless services only"]
+  subgraph AWS["AWS · us-east-2 · no VPC · $1 budget"]
     direction LR
-    subgraph MGMT["Deployment, Security and Cost"]
-      direction LR
-      OIDC["IAM OIDC Provider<br/>+ Deploy Role (main only)"]
-      CFN["CloudFormation stack<br/>cis528-todo (SAM)"]
-      Budget["AWS Budgets $1 alarm<br/>+ Cost Explorer"]
-      OIDC ~~~ CFN ~~~ Budget
-    end
-    User["End User<br/>(Browser)"]
-    CF["CloudFront + private S3<br/>(EnableCloudFront switch,<br/>pending account verification)"]
-    APIGW["API Gateway HTTP API<br/>read-only GET routes<br/>(HTTPS, throttling)"]
-    Lambda["Lambda (Node.js 24)<br/>Deployment Tracker"]
-    DDB["DynamoDB<br/>Deployments table<br/>(on-demand, encrypted)"]
-    CW["CloudWatch Logs<br/>(14-day retention)"]
-    User -->|"HTTPS today"| APIGW
-    User -.->|"once verified"| CF
-    CF -.->|"/api/*"| APIGW
-    APIGW --> Lambda
-    Lambda -->|"read-only Query"| DDB
-    Lambda -->|"logs"| CW
+    CFN["CloudFormation<br/>stack cis528-todo"] -->|"updates"| APIGW["API Gateway<br/>public HTTPS"]
+    Visitor["Visitor"] -->|"HTTPS"| APIGW
+    APIGW --> Fn["Lambda (Node.js)<br/>serves the page and<br/>the read-only API"]
+    Fn -->|"reads history"| DDB["DynamoDB<br/>deployment history"]
+    Fn -->|"logs"| Logs["CloudWatch Logs<br/>14 days"]
   end
 
-  PIPE ==>|"deploys via OIDC role (no stored AWS keys) + records deployment (DynamoDB PutItem)"| AWS
+  PIPE ==>|"sam deploy, then call the live site and write one history row"| AWS
